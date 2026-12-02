@@ -288,6 +288,14 @@ export function buildCmd(
   if (engine === 'hermes') {
     return hermesOneShot(bin, worktree, prompt, model)
   }
+  if (engine === 'antigravity') {
+    // agy print mode. No workspace flag: it runs on the spawn cwd (the
+    // worktree). Verified on agy 1.5.22 that -p with stdin closed runs edits,
+    // shell commands and git commits without stopping for approval, so no
+    // permission-bypass flag is passed. The step timeout below bounds a hang.
+    // No effort args: the reasoning level is part of the model slug.
+    return `${shq(bin)} -p ${shq(prompt)} --output-format stream-json${modelFlag}`
+  }
   if (engine === 'openrouter') {
     // Hermes harness: `hermes -z --provider openrouter -m <slug>`. Hermes has
     // no effort control — a selected level is dropped.
@@ -332,6 +340,9 @@ function displayCmd(
   }
   if (engine === 'hermes') {
     return `${bin} -z <prompt>${model ? ` -m ${model}` : ''} --usage-file … --yolo --accept-hooks`
+  }
+  if (engine === 'antigravity') {
+    return `${bin} -p <prompt> --output-format stream-json${modelFlag}`
   }
   if (engine === 'openrouter') {
     if (harness === 'hermes') {
@@ -884,7 +895,11 @@ function runSpec(repoRoot: string, spec: RunSpec): AgentRun | { error: string } 
         spec.engine !== 'cursor' &&
         spec.engine !== 'openrouter' &&
         spec.engine !== 'hermes' &&
-        spec.engine !== 'openai-compat'
+        spec.engine !== 'openai-compat' &&
+        // agy's usage lives in its stream-json result, which the ledger's
+        // text regexes don't read, and there is no Gemini price row; recording
+        // it as a 'claude-p' run would mislabel it.
+        spec.engine !== 'antigravity'
       ) {
         recordRunnerInvocation({
           source: spec.engine === 'codex' ? 'codex-exec' : 'claude-p',

@@ -29,6 +29,9 @@ console.log(JSON.stringify({
   orHermesEffort: buildCmd('openrouter', '/wt', 'do it', 'deepseek/v3.2', 'hermes', 'high'),
   cursorEffort: buildCmd('cursor', '/wt', 'do it', 'gpt-5', undefined, 'high'),
   claudeBogusEffort: buildCmd('claude', '/wt', 'do it', 'opus', undefined, 'bogus'),
+  agy: buildCmd('antigravity', '/wt', 'do it', 'gemini-4-hydrogen-high'),
+  agyNoModel: buildCmd('antigravity', '/wt', 'do it'),
+  agyEffort: buildCmd('antigravity', '/wt', 'do it', undefined, undefined, 'high'),
 }));`,
       ],
       {
@@ -99,5 +102,26 @@ describe('buildCmd — reasoning effort', () => {
   test('unsupported engine / off-list level → no effort args', () => {
     expect(cmds.cursorEffort).not.toContain('effort')
     expect(cmds.claudeBogusEffort).not.toContain('--effort')
+  })
+})
+
+// agy has no `exec` subcommand: before it had its own branch, an Antigravity
+// agent run fell into the codex tail and ran `agy exec -s danger-full-access …`.
+describe('buildCmd — antigravity (agy)', () => {
+  const cmds = build()
+
+  test('print mode with stream-json, prompt as the -p value', () => {
+    expect(cmds.agy).toMatch(/agy' -p 'do it' --output-format stream-json/)
+    expect(cmds.agy).toContain("--model 'gemini-4-hydrogen-high'")
+  })
+
+  test('never the codex spelling', () => {
+    expect(cmds.agy).not.toContain(' exec ')
+    expect(cmds.agy).not.toContain('danger-full-access')
+  })
+
+  test('no model → no --model flag; no effort control (the level is in the slug)', () => {
+    expect(cmds.agyNoModel).not.toContain('--model')
+    expect(cmds.agyEffort).not.toContain('effort')
   })
 })

@@ -295,7 +295,12 @@ export async function runSchedule(id: string): Promise<number> {
   // no usage line — that's expected).
   try {
     const logText = readFileSync(logFile, 'utf8')
-    const usage = sched.engine === 'cursor' ? null : parseUsageFromOutput(logText)
+    // cursor and antigravity print no usage line in text mode; their free text
+    // must not be regex-mined for "model:"/"tokens" as if it were claude -p.
+    const usage =
+      sched.engine === 'cursor' || sched.engine === 'antigravity'
+        ? null
+        : parseUsageFromOutput(logText)
     if (usage) {
       writeAIRun({
         engine: sched.engine,

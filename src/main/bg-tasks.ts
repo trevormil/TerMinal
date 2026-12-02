@@ -15,6 +15,7 @@ import { fileHitl } from './hitl'
 import { linkTicketPr, updateTicket } from './backlog'
 import { repoStateEnv } from './repo-state'
 import { blockEffect } from './effect-guard'
+import { bgTaskCommand } from './bg-task-command'
 import { emitActivity } from './events'
 import {
   enginePath,
@@ -155,71 +156,7 @@ export function spawnBgTask(input: SpawnBgInput): BgTask | { error: string } {
     `If you completed the task without opening a PR/MR, say so on a line starting with:\nDONE: <one-line summary>\n` +
     `If you couldn't complete the task, say so on a line starting with:\nFAILED: <one-line reason>`
 
-  const command =
-    engine === 'claude'
-      ? {
-          bin: enginePath('claude'),
-          args: [
-            '-p',
-            enrichedPrompt,
-            '--add-dir',
-            worktree,
-            '--permission-mode',
-            'auto',
-            ...(effectiveModel ? ['--model', effectiveModel] : []),
-          ],
-        }
-      : engine === 'cursor'
-        ? {
-            bin: enginePath('cursor'),
-            args: [
-              '-p',
-              '--force',
-              '--trust',
-              '--output-format',
-              'text',
-              '--workspace',
-              worktree,
-              ...(effectiveModel ? ['--model', effectiveModel] : []),
-              enrichedPrompt,
-            ],
-          }
-        : engine === 'hermes'
-          ? {
-              bin: enginePath('hermes'),
-              args: [
-                '-z',
-                enrichedPrompt,
-                ...(effectiveModel ? ['-m', effectiveModel] : []),
-                '--yolo',
-                '--accept-hooks',
-              ],
-            }
-          : engine === 'openrouter' || engine === 'openai-compat'
-            ? {
-                // or-agent = Codex driven by an OpenRouter model (default
-                // harness); openai-compat retargets it via OPENAI_BASE_URL in
-                // the child env below.
-                bin: enginePath(engine),
-                args: [
-                  '--dir',
-                  worktree,
-                  ...(effectiveModel ? ['--model', effectiveModel] : []),
-                  enrichedPrompt,
-                ],
-              }
-            : {
-                bin: enginePath('codex'),
-                args: [
-                  'exec',
-                  '-s',
-                  'danger-full-access',
-                  '-C',
-                  worktree,
-                  ...(effectiveModel ? ['--model', effectiveModel] : []),
-                  enrichedPrompt,
-                ],
-              }
+  const command = bgTaskCommand(engine, worktree, enrichedPrompt, effectiveModel, enginePath)
 
   // Spawn the engine directly. Avoid login shells and `script(1)` here: both
   // can make macOS attribute broad home-folder probes to TerMinal and can leak

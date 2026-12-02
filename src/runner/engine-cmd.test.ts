@@ -46,6 +46,17 @@ describe('buildCommand', () => {
     expect(buildCommand(sched({ engine: 'openrouter' }), wt, null)).toStartWith('or-agent --dir ')
     expect(buildCommand(sched({ engine: 'hermes' }), wt, null)).toStartWith('hermes -z ')
     expect(buildCommand(sched({ engine: 'codex' }), wt, null)).toStartWith('codex exec ')
+    expect(buildCommand(sched({ engine: 'antigravity' }), wt, null)).toStartWith('agy -p ')
+  })
+
+  test('antigravity: plain-text print mode with the schedule model', () => {
+    sandbox()
+    const cmd = buildCommand(
+      sched({ engine: 'antigravity', model: 'gemini-4-hydrogen-low' }),
+      '/wt',
+      null,
+    )
+    expect(cmd).toBe("agy -p 'do the thing' --output-format text --model 'gemini-4-hydrogen-low'")
   })
 
   test('openai-compat refuses to run without a base URL instead of silently hitting OpenRouter', () => {

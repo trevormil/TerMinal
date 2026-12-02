@@ -56,7 +56,13 @@ export function buildCommand(sched: Schedule, worktree: string, scriptPath: stri
             ? `[ -n "$OPENAI_BASE_URL" ] || { echo "openai-compat: no base URL configured (TerMinal Settings → Engines → Self-hosted)"; exit 2; }; or-agent --dir ${shq(worktree)}${modelFlag}${effFlag} ${shq(`${OR_PREAMBLE}\n\n${sched.prompt}`)}`
             : sched.engine === 'hermes'
               ? `hermes -z ${shq(`${OR_PREAMBLE}\n\n${sched.prompt}`)}${hermesModel} --usage-file ${shq(hermesUsage)} --yolo --accept-hooks`
-              : `codex exec -s danger-full-access -C ${shq(worktree)}${modelFlag}${effFlag} ${shq(sched.prompt)}`
+              : sched.engine === 'antigravity'
+                ? // agy print mode on the spawn cwd (the worktree). Plain text
+                  // like cursor: the cron log is read raw. No approval flag is
+                  // needed (agy -p runs tools unprompted); the runner's timeout
+                  // bounds a hang. Effort lives in the model slug.
+                  `agy -p ${shq(sched.prompt)} --output-format text${modelFlag}`
+                : `codex exec -s danger-full-access -C ${shq(worktree)}${modelFlag}${effFlag} ${shq(sched.prompt)}`
 }
 
 export type ChildEnvInput = {
