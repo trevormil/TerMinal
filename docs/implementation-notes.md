@@ -152,3 +152,36 @@ silent degradations in other subsystems, so they fail soft):
 
 Worth a follow-up ticket; a lint rule banning `require('./` under `src/main`
 would prevent regressions.
+
+## 2026-12-02 — Test suites broken by the migration sunset (fix/migration-sunset-tests)
+
+The legacy in-repo state read ended on its scheduled date, 2026-10-13
+(`src/shared/migration-sunset.ts`). Nothing in production broke, but every test
+that seeded state in the repo did: 18 unit tests, and 16 of 23 UX tests. In the
+UX case the fixture repo's backlog became invisible, so the repo-orientation
+overlay auto-opened and blocked every click.
+
+**Decision, split by what each test is about:**
+
+- **About the legacy read** (listers, id allocation, "predates the sidecar"):
+  pinned inside the window, which is the seam's documented intent. Each
+  subject reads the clock differently, so each gets its own pin: a fake `date`
+  shim for shell, a `Date.now` prefix for the remote `node -e` script, a
+  `--preload` for the bundled `terminal-cli`, and a scoped `Date.now` stub for
+  the in-process runner. `setMigrationClock` only reaches `src/shared`, and
+  the runner's `repo-state-block.js` reads `Date.now` directly.
+- **Incidental in-repo seeding** (comment/update behaviour): moved to the
+  sidecar, matching production now.
+
+**Side fix:** `remote.test.ts` used to run the remote script with the real
+HOME and no `TERMINAL_REPO_STATE_DIR`. It now passes a temporary state dir.
+
+**Follow-up worth considering:** the legacy-read branches are dead in
+production now (only the explicit migrate still needs them). Removing them
+would retire these pinned tests too, but that is a product decision for the
+maintainer, not a test fix.
+
+**Local-only, not a code bug:** in the main checkout, `skills.test.ts` and
+`own-repo-hygiene.test.ts` fail because of an ignored, empty
+`.claude/skills/` (it holds only a `.DS_Store`). Both pass in a clean
+worktree.
