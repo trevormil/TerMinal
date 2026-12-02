@@ -81,6 +81,17 @@ describe('resolveModel', () => {
       resolveModel({ policy: locked, tier: 'top', engine: 'codex', policyEngine: 'codex' }),
     ).toBe('model-deep')
   })
+
+  test("the agent's plain model is also dropped on another engine", () => {
+    // Regression (ticket 0041): a claude agent with model 'opus' relaunched
+    // on antigravity ran `agy --model opus`, which agy rejects.
+    const cross = { model: 'opus', engine: 'antigravity', policyEngine: 'claude' }
+    expect(resolveModel(cross)).toBe('')
+    expect(resolveModel({ ...cross, engineDefault: 'gemini-4-hydrogen-low' })).toBe(
+      'gemini-4-hydrogen-low',
+    )
+    expect(resolveModel({ model: 'opus', engine: 'claude', policyEngine: 'claude' })).toBe('opus')
+  })
 })
 
 describe('ticketOwnerModelPolicy', () => {

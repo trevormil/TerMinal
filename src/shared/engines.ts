@@ -23,6 +23,7 @@ export type SeedStyle =
   | 'positional' // claude/codex/cursor: `<bin> [flags] "<prompt>"`
   | 'flag:-z' // hermes
   | 'flag:--prompt' // opencode
+  | 'flag:-i' // antigravity: `agy -i "<prompt>"` (--prompt-interactive)
   | 'none' // cannot be seeded (a bare shell)
 
 /** How an engine takes a reasoning-effort level, or null when it has none.
@@ -44,6 +45,7 @@ export type ResumeStyle =
   | 'flag:--resume' // cursor, hermes, claude
   | 'sub:resume' // codex: `codex resume <id>`
   | 'flag:-s' // opencode: `-s <id>`
+  | 'flag:--conversation' // antigravity: `--conversation <id>`
   | 'flag:--session' // pi: `--session <path|id>` (bare --resume is an interactive picker)
   | 'none'
 
@@ -223,6 +225,32 @@ export const ENGINES = {
     baseArgs: ['--tui'],
     caps: { resumable: true, remote: false, orAgentHarness: false },
   },
+  antigravity: {
+    id: 'antigravity',
+    label: 'Antigravity',
+    vendor: 'Google Antigravity CLI',
+    // Installer drops `agy` in ~/.local/bin, which a GUI-launched Electron
+    // process's PATH can miss.
+    bin: { name: 'agy', envVar: 'GT_AGY_BIN', candidates: ['~/.local/bin/agy'] },
+    // From `agy models` (agy 1.5.22, 2026-12-02), in agy's own order. The
+    // reasoning level is part of the model slug, so there is no separate
+    // effort control here; free text covers models added after this list.
+    models: [
+      { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)' },
+      { id: 'gemini-4-hydrogen-xhigh', label: 'Gemini 4 Hydrogen (XHigh)' },
+      { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen (Medium)' },
+      { id: 'gemini-4-hydrogen-low', label: 'Gemini 4 Hydrogen (Low)' },
+    ],
+    allowsCustomModel: true,
+    modelFlag: '--model',
+    seed: 'flag:-i',
+    resume: 'flag:--conversation',
+    effort: null,
+    baseArgs: [],
+    // Resume works when a conversation id is passed in (engine-launch), but
+    // TerMinal has no reader for agy's session store, so no resume list.
+    caps: { resumable: false, remote: false, orAgentHarness: false },
+  },
   openrouter: {
     id: 'openrouter',
     label: 'OpenRouter',
@@ -320,6 +348,8 @@ export function seedArgs(id: string, prompt: string): string[] {
       return ['-z', prompt]
     case 'flag:--prompt':
       return ['--prompt', prompt]
+    case 'flag:-i':
+      return ['-i', prompt]
     default:
       return []
   }
@@ -342,6 +372,8 @@ export function resumeArgs(id: string, sessionId: string): string[] {
       return ['-s', sessionId]
     case 'flag:--session':
       return ['--session', sessionId]
+    case 'flag:--conversation':
+      return ['--conversation', sessionId]
     default:
       return []
   }

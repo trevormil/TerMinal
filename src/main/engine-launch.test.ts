@@ -148,6 +148,25 @@ describe('buildEngineLaunch', () => {
     expect(r.sessionId).toBe('oc1')
     expect(r.args.length).toBeGreaterThan(0)
   })
+
+  test('antigravity: new session mints an id and passes no --session-id; resume uses --conversation', () => {
+    const fresh = buildEngineLaunch({
+      engine: 'antigravity',
+      mode: 'new',
+      model: 'gemini-4-hydrogen-high',
+      newSessionId: fixed,
+    })
+    expect(fresh.sessionId).toBe('fixed-uuid')
+    expect(fresh.args).toEqual(['--model', 'gemini-4-hydrogen-high'])
+    const resume = buildEngineLaunch({
+      engine: 'antigravity',
+      mode: 'resume',
+      sessionId: 'conv-1',
+      newSessionId: fixed,
+    })
+    expect(resume.sessionId).toBe('conv-1')
+    expect(resume.args).toEqual(['--conversation', 'conv-1'])
+  })
 })
 
 describe('buildEngineLaunch — reasoning effort', () => {

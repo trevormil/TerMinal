@@ -117,6 +117,53 @@ function piEventText(obj: JsonRecord, state: PiState): string {
   return ''
 }
 
+// ---- antigravity (`agy -p --output-format stream-json`) ---------------------
+//
+// Shapes from real agy 1.5.22 output (2026-12-02), not docs:
+//   {"event":"init","conversation_id":"…","init":{"model":"…","cwd":"…",…}}
+//   {"event":"step_update","step_update":{"step_type":"agent_response",
+//     "state":"ACTIVE"|"DONE","text_delta":"…","usage":{…}}}
+//   {"event":"step_update","step_update":{"step_type":"tool","state":"ACTIVE",
+//     "tool_name":"run_command",…}}      ← ACTIVE then DONE per tool call
+//   {"event":"result","result":{"status":"SUCCESS"|"ERROR","response":"…",
+//     "error":"…","duration_seconds":N,"usage":{"total_tokens":N,…}}}
+// The result repeats the whole response; print it only if nothing streamed.
+type AgyState = { streamed: boolean }
+
+function agyEventText(obj: JsonRecord, state: AgyState): string {
+  if (obj.event === 'step_update' && isRecord(obj.step_update)) {
+    const step = obj.step_update
+    if (step.step_type === 'agent_response' && typeof step.text_delta === 'string') {
+      if (step.text_delta) state.streamed = true
+      return step.text_delta
+    }
+    if (step.step_type === 'tool' && step.state === 'ACTIVE') {
+      const name = typeof step.tool_name === 'string' ? step.tool_name : 'tool'
+      return `\n[tool] ${name}\n`
+    }
+    return ''
+  }
+  if (obj.event === 'result' && isRecord(obj.result)) {
+    const r = obj.result
+    if (r.status === 'ERROR') {
+      const err = typeof r.error === 'string' && r.error ? r.error : 'agy reported an error'
+      return `\n[error] ${err}\n`
+    }
+    const response =
+      !state.streamed && typeof r.response === 'string' && r.response ? r.response : ''
+    const duration =
+      typeof r.duration_seconds === 'number' ? ` · ${r.duration_seconds.toFixed(1)}s` : ''
+    const usage = isRecord(r.usage) ? r.usage : null
+    const tokens =
+      usage && typeof usage.total_tokens === 'number' && usage.total_tokens > 0
+        ? ` · ${usage.total_tokens} tok`
+        : ''
+    return `${response}${duration || tokens ? `\n[usage${duration}${tokens}]\n` : ''}`
+  }
+  // init and anything newer carry no transcript text.
+  return ''
+}
+
 // codex exec (used directly by the codex engine and under the hood by or-agent
 // for OpenRouter) interleaves its human output with harness noise — hook status
 // lines, a deprecation notice, an MCP auth error, and the stdin prompt. Drop
@@ -129,7 +176,7 @@ const CODEX_NOISE = [
 ]
 
 export function createAgentStreamDecoder(engine: Engine, decodeJson: boolean): Decoder {
-  const jsonEngines = ['claude', 'cursor', 'pi']
+  const jsonEngines = ['claude', 'cursor', 'pi', 'antigravity']
   if (!decodeJson || !jsonEngines.includes(engine)) {
     // Raw engines (codex / openrouter): line-buffer only to strip known noise;
     // everything else passes through verbatim.
@@ -153,10 +200,28 @@ export function createAgentStreamDecoder(engine: Engine, decodeJson: boolean): D
     }
   }
 
+  // macOS `script -q /dev/null` with stdin closed writes "^D\b\b" to the pty
+  // before the child's first byte, so the first JSON line arrives prefixed and
+  // would be dumped raw. On a parse failure, retry from the first `{`.
+  const parseLine = (line: string): unknown => {
+    try {
+      return JSON.parse(line)
+    } catch (e) {
+      const at = line.indexOf('{')
+      if (at > 0) return JSON.parse(line.slice(at))
+      throw e
+    }
+  }
+
   let buffer = ''
   const piState: PiState = { streamedThisMessage: false, costUsd: 0, tokens: 0 }
+  const agyState: AgyState = { streamed: false }
   const decode = (obj: JsonRecord): string =>
-    engine === 'pi' ? piEventText(obj, piState) : textFromEvent(obj)
+    engine === 'pi'
+      ? piEventText(obj, piState)
+      : engine === 'antigravity'
+        ? agyEventText(obj, agyState)
+        : textFromEvent(obj)
   return {
     write(chunk: string) {
       buffer += chunk
@@ -166,7 +231,7 @@ export function createAgentStreamDecoder(engine: Engine, decodeJson: boolean): D
       for (const line of lines) {
         if (!line.trim()) continue
         try {
-          const parsed = JSON.parse(line) as unknown
+          const parsed = parseLine(line)
           out += isRecord(parsed) ? decode(parsed) : ''
         } catch {
           out += `${line}\n`
@@ -179,7 +244,7 @@ export function createAgentStreamDecoder(engine: Engine, decodeJson: boolean): D
       buffer = ''
       if (!tail.trim()) return ''
       try {
-        const parsed = JSON.parse(tail) as unknown
+        const parsed = parseLine(tail)
         return isRecord(parsed) ? decode(parsed) : ''
       } catch {
         return tail

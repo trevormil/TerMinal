@@ -153,6 +153,35 @@ silent degradations in other subsystems, so they fail soft):
 Worth a follow-up ticket; a lint rule banning `require('./` under `src/main`
 would prevent regressions.
 
+## 2026-12-02 — ticket 0041: headless Antigravity (agy) runs
+
+- **No approval-bypass flag.** Tested on agy 1.5.22: `agy -p` with stdin closed
+  ran file writes, `rm` and `git commit` without prompting, even with
+  `permission_mode: request-review` and in an untrusted directory. So the
+  commands don't pass `--dangerously-skip-permissions`. If a later agy version
+  starts prompting in print mode, the run's existing timeout kills it, so it
+  won't hang forever. Revisit if runs start timing out.
+- **Schedules use `--output-format text`, agent runs use `stream-json`.** The
+  cron log is read raw (as with cursor), while agent runs go through the stream
+  decoder.
+- **Kept out of the AI-run ledger.** agy's usage is in its JSON result, not in
+  the text form the ledger's regexes read, and there's no Gemini price row.
+  Recording it as `claude-p` would have mislabelled it. The Runs log still
+  shows duration and tokens. A ledger source for agy is a possible follow-up.
+- **Fixed a shared issue in passing.** macOS `script -q /dev/null` writes
+  `^D\b\b` before the child's first byte when stdin is closed, which made
+  the first JSON event of every JSON engine (claude, cursor, pi, agy) print
+  raw in the run log. The decoder now retries the parse from the first `{`.
+- **Background tasks had a fourth builder.** `bg-tasks.ts` built its own
+  command inline, also ending in codex. I moved it, unchanged, into a pure
+  `bg-task-command.ts` so it can be tested (it had no tests) and added an agy
+  branch with `--output-format text`. The watcher greps the raw log for
+  `MR:`/`DONE:`/`FAILED:` lines.
+- **Loops left alone.** The loop picker doesn't offer Antigravity, so I didn't
+  add an agy branch to `buildTurnCommand`. Pi still isn't handled in
+  terminal-cron's `buildCommand` either: that was already the case and is out of
+  scope here.
+
 ## 2026-12-02 — Test suites broken by the migration sunset (fix/migration-sunset-tests)
 
 The legacy in-repo state read ended on its scheduled date, 2026-10-13

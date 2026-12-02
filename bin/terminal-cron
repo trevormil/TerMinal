@@ -1238,7 +1238,7 @@ ${sched.prompt}`)}` : sched.engine === "openai-compat" ? `[ -n "$OPENAI_BASE_URL
 
 ${sched.prompt}`)}` : sched.engine === "hermes" ? `hermes -z ${shq(`${OR_PREAMBLE}
 
-${sched.prompt}`)}${hermesModel} --usage-file ${shq(hermesUsage)} --yolo --accept-hooks` : `codex exec -s danger-full-access -C ${shq(worktree)}${modelFlag}${effFlag} ${shq(sched.prompt)}`;
+${sched.prompt}`)}${hermesModel} --usage-file ${shq(hermesUsage)} --yolo --accept-hooks` : sched.engine === "antigravity" ? `agy -p ${shq(sched.prompt)} --output-format text${modelFlag}` : `codex exec -s danger-full-access -C ${shq(worktree)}${modelFlag}${effFlag} ${shq(sched.prompt)}`;
 }
 function buildChildEnv({
   sched,
@@ -1705,7 +1705,7 @@ ${msg}
   stamp(id, { lastStatus: status });
   try {
     const logText = readFileSync5(logFile, "utf8");
-    const usage = sched.engine === "cursor" ? null : parseUsageFromOutput(logText);
+    const usage = sched.engine === "cursor" || sched.engine === "antigravity" ? null : parseUsageFromOutput(logText);
     if (usage) {
       writeAIRun({
         engine: sched.engine,

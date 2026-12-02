@@ -1,5 +1,14 @@
 import { describe, expect, test } from 'bun:test'
-import { ENGINES, effortArgs, engineEffortsOf, engineSupportsEffort, coerceEffort } from './engines'
+import {
+  ENGINES,
+  effortArgs,
+  engineEffortsOf,
+  engineSupportsEffort,
+  coerceEffort,
+  seedArgs,
+  resumeArgs,
+  modelArgs,
+} from './engines'
 
 // Reasoning-effort support (verified against each installed CLI's --help):
 //   claude   --effort <low|medium|high|xhigh|max>
@@ -56,5 +65,27 @@ describe('engine effort registry', () => {
 
   test('every engine declares effort explicitly (supported or null)', () => {
     for (const e of Object.values(ENGINES)) expect('effort' in e).toBe(true)
+  })
+})
+
+describe('antigravity (agy)', () => {
+  test('seeds with -i, resumes with --conversation, picks the model with --model', () => {
+    expect(seedArgs('antigravity', 'hi')).toEqual(['-i', 'hi'])
+    expect(resumeArgs('antigravity', 'abc')).toEqual(['--conversation', 'abc'])
+    expect(modelArgs('antigravity', 'gemini-4-hydrogen-high')).toEqual([
+      '--model',
+      'gemini-4-hydrogen-high',
+    ])
+  })
+
+  test('lists the agy model slugs, not display names, and has no effort control', () => {
+    expect(ENGINES.antigravity.models.map(({ id }) => id)).toEqual([
+      'gemini-4-hydrogen-high',
+      'gemini-4-hydrogen-xhigh',
+      'gemini-4-hydrogen-medium',
+      'gemini-4-hydrogen-low',
+    ])
+    expect(engineSupportsEffort('antigravity')).toBe(false)
+    expect(ENGINES.antigravity.bin.candidates).toContain('~/.local/bin/agy')
   })
 })
