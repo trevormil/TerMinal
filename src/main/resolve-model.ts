@@ -51,7 +51,8 @@ export type ResolveModelInput = {
   /** The engine the policy's model slugs were written for (the agent's own
    *  engine). A policy naming e.g. codex slugs must not leak into a run the
    *  user relaunched on another engine — when both engines are known and
-   *  differ, the policy (and its override lock) is ignored. */
+   *  differ, the policy (and its override lock) and the plain `model` are
+   *  ignored. */
   policyEngine?: string
 }
 
@@ -70,5 +71,8 @@ export function resolveModel(input: ResolveModelInput): string {
   const overrideAllowed = policy?.allowOverride !== false
   if (override && (overrideAllowed || !policyModel)) return override
   if (policyModel) return policyModel
-  return (input.model || '').trim() || (input.engineDefault || '').trim() || ''
+  // The agent's plain model is written for the same engine as its policy, so
+  // it is dropped on a cross-engine run too (e.g. 'opus' must not reach agy).
+  const agentModel = crossEngine ? '' : (input.model || '').trim()
+  return agentModel || (input.engineDefault || '').trim() || ''
 }
