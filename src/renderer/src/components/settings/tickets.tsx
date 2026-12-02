@@ -259,7 +259,11 @@ function TicketProviderPanel() {
               disabled={busy === 'teams'}
               aria-busy={busy === 'teams' || undefined}
             >
-              {busy === 'teams' ? <Loader2 className="animate-spin" /> : <RotateCcw strokeWidth={2} />}
+              {busy === 'teams' ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <RotateCcw strokeWidth={2} />
+              )}
               Teams
             </Button>
           </div>
