@@ -176,13 +176,17 @@ export function registerSystemIpc(deps: SystemIpcDeps): void {
   })
   handle('clipboard:write', (_e, text: string) => clipboard.writeText(text))
   handle('clipboard:read', () => clipboard.readText())
-  handle('clipboard:imageToFile', () => {
-    const img = clipboard.readImage()
-    if (img.isEmpty()) return null
+  handle('clipboard:imageToFile', async () => {
+    // Electron 45's clipboard is the async W3C shape: no readImage(), so pull
+    // the image/png entry off the clipboard items instead.
+    const items = await clipboard.read()
+    const item = items.find((i) => i.types.includes('image/png'))
+    if (!item) return null
+    const png = (await item.getType('image/png')) as Blob
     const dir = join(tmpdir(), 'terminal-pastes')
     mkdirSync(dir, { recursive: true })
     const file = join(dir, `paste-${randomUUID().slice(0, 8)}.png`)
-    writeFileSync(file, img.toPNG())
+    writeFileSync(file, Buffer.from(await png.arrayBuffer()))
     return file
   })
 }

@@ -9,6 +9,7 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { repoStateKey } from '../../src/main/repo-state'
 
 const git = (repo: string, ...args: string[]) =>
   execFileSync('git', args, {
@@ -48,7 +49,7 @@ Fixture ticket body for the UX suite. ${extra}
 A paragraph long enough that the detail pane has something to lay out.
 `
 
-export function buildFixtureRepo(repo: string): void {
+export function buildFixtureRepo(repo: string, configDir: string): void {
   mkdirSync(repo, { recursive: true })
   git(repo, 'init', '-q', '-b', 'main')
   // A forge remote so the MRs/CI tabs apply and render their real "no results"
@@ -73,16 +74,22 @@ export function buildFixtureRepo(repo: string): void {
   writeFileSync(join(repo, 'README.md'), '# fixture\n\nUX suite fixture repo.\n')
   writeFileSync(join(repo, 'CLAUDE.md'), '# CLAUDE.md\n\nFixture repo instructions.\n')
 
-  const tm = join(repo, '.TerMinal')
-  mkdirSync(join(tm, 'backlog'), { recursive: true })
+  // The backlog lives in the sandbox's per-project sidecar (ADR-0020), keyed
+  // by the origin set above. An in-repo `.TerMinal/backlog` stopped being read
+  // at the migration sunset (src/shared/migration-sunset.ts), and a fixture
+  // whose backlog the app cannot see opens the repo-orientation overlay over
+  // every test.
+  const backlog = join(configDir, 'repos', repoStateKey(repo), 'backlog')
+  mkdirSync(backlog, { recursive: true })
+  writeFileSync(join(backlog, '0001-fixture-open.md'), ticket(1, 'Fixture open ticket', 'open'))
   writeFileSync(
-    join(tm, 'backlog', '0001-fixture-open.md'),
-    ticket(1, 'Fixture open ticket', 'open'),
-  )
-  writeFileSync(
-    join(tm, 'backlog', '0002-fixture-closed.md'),
+    join(backlog, '0002-fixture-closed.md'),
     ticket(2, 'Fixture closed ticket', 'closed'),
   )
+
+  // Repo-sourced widgets never moved to the sidecar; they stay in the repo.
+  const tm = join(repo, '.TerMinal')
+  mkdirSync(tm, { recursive: true })
 
   // A repo-sourced widget makes the trust prompt pending, which is what the
   // Plugins-drawer test asserts on. The command is inert (never approved) and

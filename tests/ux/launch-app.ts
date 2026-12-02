@@ -67,7 +67,7 @@ export type UxApp = {
 
 export async function launchApp(): Promise<{ app: UxApp; dispose: () => Promise<void> }> {
   const sandbox = makeSandbox()
-  buildFixtureRepo(sandbox.repo)
+  buildFixtureRepo(sandbox.repo, sandbox.configDir)
   // README capture only (ticket 98). A cold sandbox has no live session, so the
   // cockpit — the hero's entire pitch — renders six empty cards. The numbers are
   // staged; the UI rendering them is the real one. Never set by the test suite.
