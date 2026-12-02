@@ -276,7 +276,8 @@ describe('listers show state that has not migrated yet', () => {
   // The listers previously scanned the sidecar and the v1 dir but skipped the
   // v2 in-repo dir, so a repo mid-migration looked empty — indistinguishable
   // from having no tickets at all. The earlier lister tests seeded only the
-  // sidecar, which is why they could not see this.
+  // sidecar, which is why they could not see this. Pinned inside the migration
+  // window: the in-repo read these cover stops at MIGRATION_SUNSET.
   test('tickets lists a ticket still committed in the repo', () => {
     const backlog = join(repo, '.TerMinal', 'backlog')
     mkdirSync(backlog, { recursive: true })
@@ -285,7 +286,11 @@ describe('listers show state that has not migrated yet', () => {
       '---\nid: 7\ntitle: "Not yet moved"\nstatus: open\npriority: medium\ntype: feature\n---\n',
     )
 
-    const out = run(join(import.meta.dir, '..', 'plugin/skills/ticket/bin/tickets'))
+    const out = runAt(
+      join(import.meta.dir, '..', 'plugin/skills/ticket/bin/tickets'),
+      [],
+      INSIDE_MIGRATION_WINDOW.getTime(),
+    )
 
     expect(out).toContain('Not yet moved')
   })
@@ -298,7 +303,11 @@ describe('listers show state that has not migrated yet', () => {
       '---\nid: 7\ntitle: "Older session"\nstatus: active\n---\n',
     )
 
-    const out = run(join(import.meta.dir, '..', 'plugin/skills/session-start/bin/sessions'))
+    const out = runAt(
+      join(import.meta.dir, '..', 'plugin/skills/session-start/bin/sessions'),
+      [],
+      INSIDE_MIGRATION_WINDOW.getTime(),
+    )
 
     expect(out).toContain('Older session')
   })
@@ -317,7 +326,11 @@ describe('listers show state that has not migrated yet', () => {
       '---\nid: 8\ntitle: "In sidecar"\nstatus: open\npriority: medium\ntype: feature\n---\n',
     )
 
-    const out = run(join(import.meta.dir, '..', 'plugin/skills/ticket/bin/tickets'))
+    const out = runAt(
+      join(import.meta.dir, '..', 'plugin/skills/ticket/bin/tickets'),
+      [],
+      INSIDE_MIGRATION_WINDOW.getTime(),
+    )
 
     expect(out).toContain('In repo')
     expect(out).toContain('In sidecar')

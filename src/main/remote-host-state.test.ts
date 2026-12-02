@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { REMOTE_SCRIPT } from './remote'
+import { INSIDE_MIGRATION_WINDOW } from '../shared/migration-sunset'
 
 // remote-host-script.cjs runs on the remote workstation, where scheduled
 // agents file tickets. It resolved areas repo-relative only, so every ticket
@@ -24,9 +25,12 @@ let repo: string
 let stateDir: string
 
 // Run it the way SSH does — `node -e <script> <payload>` — so this covers the
-// real shipped path rather than a reimplementation of it.
+// real shipped path rather than a reimplementation of it. The fixture is a
+// pre-migration repo, so the clock is pinned inside the migration window: the
+// script stops reading in-repo state at MIGRATION_SUNSET.
+const PINNED_SCRIPT = `Date.now = () => ${INSIDE_MIGRATION_WINDOW.getTime()};\n${REMOTE_SCRIPT}`
 function run(input: Record<string, unknown>): unknown {
-  const stdout = execFileSync('node', ['-e', REMOTE_SCRIPT, JSON.stringify(input)], {
+  const stdout = execFileSync('node', ['-e', PINNED_SCRIPT, JSON.stringify(input)], {
     cwd: repo,
     encoding: 'utf8',
     env: { ...process.env, TERMINAL_REPO_STATE_DIR: stateDir },

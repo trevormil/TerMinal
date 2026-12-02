@@ -12,6 +12,8 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
+import { repoStateKey } from './repo-state'
+import { INSIDE_MIGRATION_WINDOW } from '../shared/migration-sunset'
 
 const CLI = join(process.cwd(), 'bin', 'terminal-cli')
 const MCP_SERVER = join(process.cwd(), 'bin', 'terminal-mcp-server')
@@ -32,8 +34,17 @@ function writeTicketsConfig(repo: string, config: unknown) {
   writeFileSync(join(repo, '.TerMinal', 'tickets.json'), JSON.stringify(config))
 }
 
-function runCli(args: string[], home: string, repo: string) {
-  return spawnSync('bun', [CLI, ...args], {
+// Run the CLI with Date.now pinned to `nowMs` (via a --preload) when given.
+// Its state resolver learns the migration sunset from Date.now alone, so this
+// is the only way to exercise the pre-sunset legacy read.
+function runCli(args: string[], home: string, repo: string, nowMs?: number) {
+  const preload: string[] = []
+  if (nowMs !== undefined) {
+    const file = join(home, 'pin-clock.js')
+    writeFileSync(file, `Date.now = () => ${nowMs}\n`)
+    preload.push('--preload', file)
+  }
+  return spawnSync('bun', [...preload, CLI, ...args], {
     cwd: process.cwd(),
     env: {
       ...process.env,
@@ -124,14 +135,20 @@ describe('terminal-cli ticket — provider routing', () => {
 
   test('commenting still finds a ticket that predates the sidecar', () => {
     const { home, repo } = setup()
-    // A repo mid-migration: the ticket is still committed in-repo.
+    // A repo mid-migration: the ticket is still committed in-repo. Pinned
+    // inside the migration window, since that read stops at MIGRATION_SUNSET.
     mkdirSync(join(repo, '.TerMinal', 'backlog'), { recursive: true })
     writeFileSync(
       join(repo, '.TerMinal', 'backlog', '0042-legacy.md'),
       '---\nid: 42\ntitle: "Legacy"\nstatus: open\n---\n\nbody\n',
     )
 
-    const r = runCli(['ticket', 'comment', '0042-legacy', 'a note'], home, repo)
+    const r = runCli(
+      ['ticket', 'comment', '0042-legacy', 'a note'],
+      home,
+      repo,
+      INSIDE_MIGRATION_WINDOW.getTime(),
+    )
 
     expect(r.status).toBe(0)
     expect(readFileSync(join(repo, '.TerMinal', 'backlog', '0042-legacy.md'), 'utf8')).toContain(
@@ -169,8 +186,10 @@ describe('terminal-cli mcp — ticket tools', () => {
 })
 
 describe('terminal-cli ticket comment', () => {
-  const seedLocalTicket = (repo: string) => {
-    const backlog = join(repo, '.TerMinal', 'backlog')
+  // Seeded in the sidecar the CLI resolves for this repo under the temp HOME:
+  // past the migration sunset an in-repo `.TerMinal/backlog` is not read.
+  const seedLocalTicket = (home: string, repo: string) => {
+    const backlog = join(home, '.config', 'TerMinal', 'repos', repoStateKey(repo), 'backlog')
     mkdirSync(backlog, { recursive: true })
     writeFileSync(
       join(backlog, '0001-seed.md'),
@@ -190,7 +209,7 @@ describe('terminal-cli ticket comment', () => {
 
   test('an agent comment is attributed to TERMINAL_AGENT_ID and appended to the log', () => {
     const { home, repo } = setup()
-    const path = seedLocalTicket(repo)
+    const path = seedLocalTicket(home, repo)
     const r = runCli(
       ['ticket', 'comment', '0001-seed', 'acceptance #2 fails on empty input'],
       home,
@@ -208,7 +227,7 @@ describe('terminal-cli ticket comment', () => {
 
   test('a second comment appends instead of overwriting the first', () => {
     const { home, repo } = setup()
-    const path = seedLocalTicket(repo)
+    const path = seedLocalTicket(home, repo)
     runCli(['ticket', 'comment', '0001-seed', 'first'], home, repo)
     runCli(['ticket', 'comment', '0001-seed', 'second'], home, repo)
 
@@ -221,14 +240,14 @@ describe('terminal-cli ticket comment', () => {
 
   test('an unknown slug exits non-zero rather than silently succeeding', () => {
     const { home, repo } = setup()
-    seedLocalTicket(repo)
+    seedLocalTicket(home, repo)
     const r = runCli(['ticket', 'comment', '9999-nope', 'x'], home, repo)
     expect(r.status).not.toBe(0)
   })
 
   test('an empty body exits non-zero rather than writing a blank entry', () => {
     const { home, repo } = setup()
-    const path = seedLocalTicket(repo)
+    const path = seedLocalTicket(home, repo)
     const r = runCli(['ticket', 'comment', '0001-seed', '   '], home, repo)
     expect(r.status).not.toBe(0)
     expect(readFileSync(path, 'utf8')).not.toContain('## Log')
