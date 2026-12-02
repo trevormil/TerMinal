@@ -12,6 +12,7 @@ import {
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { shq, isSafeSshTarget, remoteCommandForEngine, REMOTE_SCRIPT } from './remote'
+import { repoStateKey } from './repo-state'
 
 // ─── shq: the single shell-quoting primitive the whole remote path relies on ───
 describe('shq shell-quoting', () => {
@@ -88,13 +89,25 @@ describe('remoteCommandForEngine', () => {
 //     daemon; it exercises the real code path, not a reimplementation. ───
 function runRemoteScript(
   payload: Record<string, unknown>,
-  opts: { cwd: string; home?: string },
+  opts: { cwd: string; home?: string; stateDir?: string },
 ): string {
   return execFileSync('node', ['-e', REMOTE_SCRIPT, JSON.stringify(payload)], {
     cwd: opts.cwd,
-    env: { ...process.env, ...(opts.home ? { HOME: opts.home } : {}) },
+    env: {
+      ...process.env,
+      ...(opts.home ? { HOME: opts.home } : {}),
+      ...(opts.stateDir ? { TERMINAL_REPO_STATE_DIR: opts.stateDir } : {}),
+    },
     encoding: 'utf8',
   })
+}
+
+/** A temp sidecar root plus the backlog dir the remote script resolves for
+ *  `repo` under it. Tickets are seeded there: past the migration sunset an
+ *  in-repo `.TerMinal/backlog` is no longer read. */
+function sidecarBacklog(repo: string): { stateDir: string; backlog: string } {
+  const stateDir = realpathSync(mkdtempSync(join(tmpdir(), 'terminal-remote-state-')))
+  return { stateDir, backlog: join(stateDir, repoStateKey(repo), 'backlog') }
 }
 
 function mkRepo(): string {
@@ -106,8 +119,8 @@ function mkRepo(): string {
 describe('REMOTE_SCRIPT tickets.update', () => {
   test('applies acceptance criteria (previously silently dropped)', () => {
     const dir = mkRepo()
+    const { stateDir, backlog } = sidecarBacklog(dir)
     try {
-      const backlog = join(dir, '.TerMinal', 'backlog')
       mkdirSync(backlog, { recursive: true })
       const slug = '0001-test'
       writeFileSync(
@@ -127,12 +140,12 @@ describe('REMOTE_SCRIPT tickets.update', () => {
       const acceptance = ['first criterion', 'second; rm -rf ~ criterion']
       const res = runRemoteScript(
         { op: 'tickets.update', slug, patch: { acceptance } },
-        { cwd: dir },
+        { cwd: dir, stateDir },
       )
       expect(res.trim()).toBe('true')
 
       // Round-trip through the remote reader proves the write is real & parseable.
-      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir }))
+      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir, stateDir }))
       expect(got.acceptance).toEqual(acceptance)
 
       const md = readFileSync(join(backlog, `${slug}.md`), 'utf8')
@@ -140,6 +153,7 @@ describe('REMOTE_SCRIPT tickets.update', () => {
       expect(md).toContain('- "first criterion"')
     } finally {
       rmSync(dir, { recursive: true, force: true })
+      rmSync(stateDir, { recursive: true, force: true })
     }
   })
 })
@@ -241,8 +255,9 @@ describe('REMOTE_SCRIPT stale-run sweep', () => {
 })
 
 describe('REMOTE_SCRIPT tickets.comment', () => {
+  // Seeds in a temp sidecar and returns its root, which each call must pass.
   const seed = (dir: string, slug: string, body: string) => {
-    const backlog = join(dir, '.TerMinal', 'backlog')
+    const { stateDir, backlog } = sidecarBacklog(dir)
     mkdirSync(backlog, { recursive: true })
     writeFileSync(
       join(backlog, `${slug}.md`),
@@ -258,14 +273,14 @@ describe('REMOTE_SCRIPT tickets.comment', () => {
         body,
       ].join('\n'),
     )
-    return join(backlog, `${slug}.md`)
+    return stateDir
   }
 
   test('appends a comment that the remote reader parses back out of the body', () => {
     const dir = mkRepo()
+    const slug = '0001-test'
+    const stateDir = seed(dir, slug, 'prose body')
     try {
-      const slug = '0001-test'
-      seed(dir, slug, 'prose body')
       expect(
         runRemoteScript(
           {
@@ -273,11 +288,11 @@ describe('REMOTE_SCRIPT tickets.comment', () => {
             slug,
             comment: { author: 'trevor', kind: 'human', body: 'first note' },
           },
-          { cwd: dir },
+          { cwd: dir, stateDir },
         ).trim(),
       ).toBe('true')
 
-      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir }))
+      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir, stateDir }))
       expect(got.comments.map((c: any) => c.body)).toEqual(['first note'])
       expect(got.comments[0].author).toBe('trevor')
       // The log must not bleed into the prose body agents are prompted with.
@@ -285,17 +300,18 @@ describe('REMOTE_SCRIPT tickets.comment', () => {
       expect(got.updated).not.toBe('2020-01-01')
     } finally {
       rmSync(dir, { recursive: true, force: true })
+      rmSync(stateDir, { recursive: true, force: true })
     }
   })
 
   test('a second comment appends rather than replacing, and agent authors round-trip', () => {
     const dir = mkRepo()
+    const slug = '0001-test'
+    const stateDir = seed(dir, slug, 'prose body')
     try {
-      const slug = '0001-test'
-      seed(dir, slug, 'prose body')
       runRemoteScript(
         { op: 'tickets.comment', slug, comment: { author: 'trevor', kind: 'human', body: 'one' } },
-        { cwd: dir },
+        { cwd: dir, stateDir },
       )
       runRemoteScript(
         {
@@ -303,13 +319,14 @@ describe('REMOTE_SCRIPT tickets.comment', () => {
           slug,
           comment: { author: 'docs', kind: 'agent', via: 'codex/gpt-5', body: 'two' },
         },
-        { cwd: dir },
+        { cwd: dir, stateDir },
       )
-      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir }))
+      const got = JSON.parse(runRemoteScript({ op: 'tickets.get', slug }, { cwd: dir, stateDir }))
       expect(got.comments.map((c: any) => c.body)).toEqual(['one', 'two'])
       expect(got.comments[1]).toMatchObject({ author: 'docs', kind: 'agent', via: 'codex/gpt-5' })
     } finally {
       rmSync(dir, { recursive: true, force: true })
+      rmSync(stateDir, { recursive: true, force: true })
     }
   })
 

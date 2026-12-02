@@ -16,6 +16,7 @@ import { readSchedules, stamp } from './schedules'
 import { maybeCircuitBreak, recentRuns, sweepStaleRuns } from './runs'
 import { fileTicket, localDay, ticketWriteDir } from './tickets'
 import { SCHED_FILE, RUNS_DIR, DISABLED_FILE, HITL_FILE } from './config'
+import { INSIDE_MIGRATION_WINDOW } from '../shared/migration-sunset'
 import type { HitlItem } from '../shared/types/activity'
 
 const prevCfg = process.env.TERMINAL_CONFIG_DIR
@@ -257,8 +258,17 @@ describe('ticket filing', () => {
     const repo = gitRepo()
     mkdirSync(join(repo, 'backlog'), { recursive: true })
     writeFileSync(join(repo, 'backlog', '0042-old.md'), '')
-    const path = fileTicket(repo, { title: 'next', body: '' })
-    expect(path).toEndWith('0043-next.md')
+    // Pinned inside the migration window: this case is ABOUT the legacy
+    // in-repo read, which stops at MIGRATION_SUNSET. The runner's resolver
+    // (repo-state-block.js) reads the clock through Date.now.
+    const realNow = Date.now
+    Date.now = () => INSIDE_MIGRATION_WINDOW.getTime()
+    try {
+      const path = fileTicket(repo, { title: 'next', body: '' })
+      expect(path).toEndWith('0043-next.md')
+    } finally {
+      Date.now = realNow
+    }
   })
 
   test('a provider that cannot be served from a script FAILS CLOSED', () => {

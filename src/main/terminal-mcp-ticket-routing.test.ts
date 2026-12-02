@@ -98,6 +98,22 @@ function repoBacklogFiles(repo: string): string[] {
   return out
 }
 
+/**
+ * Seed ticket 0001-seed in the repo's sidecar backlog with exact contents.
+ * file_ticket puts it where the server resolves the backlog (past the
+ * migration sunset an in-repo `.TerMinal/backlog` is no longer read), then the
+ * body is replaced so each test controls the frontmatter it asserts on.
+ */
+function seedSidecarTicket(home: string, repoName: string, lines: string[]): string {
+  const [filed] = callTools(home, [
+    { name: 'file_ticket', arguments: { repo: repoName, title: 'Seed' } },
+  ])
+  const path = toolJson(filed).path as string
+  expect(path).toEndWith(join('backlog', '0001-seed.md'))
+  writeFileSync(path, lines.join('\n'))
+  return path
+}
+
 describe('terminal-mcp-server ticket tools — provider routing', () => {
   // The obsidian provider was retired: its vault backend is gone, but a repo
   // whose saved config still names it must keep working. It degrades to the
@@ -204,27 +220,21 @@ describe('terminal-mcp-server ticket tools — model tier write path', () => {
 })
 
 describe('comment_ticket', () => {
-  const seed = (dir: string) => {
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(
-      join(dir, '0001-seed.md'),
-      [
-        '---',
-        'id: 1',
-        'title: "Seed"',
-        'status: open',
-        'updated: 2020-01-01',
-        '---',
-        '',
-        'prose',
-      ].join('\n'),
-    )
-    return join(dir, '0001-seed.md')
-  }
+  const seed = (home: string, repoName: string) =>
+    seedSidecarTicket(home, repoName, [
+      '---',
+      'id: 1',
+      'title: "Seed"',
+      'status: open',
+      'updated: 2020-01-01',
+      '---',
+      '',
+      'prose',
+    ])
 
   test('appends an agent-attributed entry and leaves the prose body intact', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     const [res] = callTools(home, [
       {
         name: 'comment_ticket',
@@ -246,8 +256,8 @@ describe('comment_ticket', () => {
   })
 
   test('get_ticket reads the comment back out of the body', () => {
-    const { home, repo } = setup()
-    seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    seed(home, repoName)
     const [, get] = callTools(home, [
       { name: 'comment_ticket', arguments: { slug: '0001-seed', body: 'note one' } },
       { name: 'get_ticket', arguments: { slug: '0001-seed' } },
@@ -256,8 +266,8 @@ describe('comment_ticket', () => {
   })
 
   test('two comments accumulate under a single log heading', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     callTools(home, [
       { name: 'comment_ticket', arguments: { slug: '0001-seed', body: 'first' } },
       { name: 'comment_ticket', arguments: { slug: '0001-seed', body: 'second' } },
@@ -277,8 +287,8 @@ describe('comment_ticket', () => {
   })
 
   test('an empty body is rejected', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     const [res] = callTools(home, [
       { name: 'comment_ticket', arguments: { slug: '0001-seed', body: '  ' } },
     ])
@@ -288,22 +298,23 @@ describe('comment_ticket', () => {
 })
 
 describe('update_ticket relations', () => {
-  const seed = (dir: string) => {
-    mkdirSync(dir, { recursive: true })
-    const p = join(dir, '0001-seed.md')
-    writeFileSync(
-      p,
-      ['---', 'id: 1', 'title: "Seed"', 'status: open', '---', '', 'prose'].join('\n'),
-    )
-    return p
-  }
+  const seed = (home: string, repoName: string) =>
+    seedSidecarTicket(home, repoName, [
+      '---',
+      'id: 1',
+      'title: "Seed"',
+      'status: open',
+      '---',
+      '',
+      'prose',
+    ])
 
   // get_ticket spreads raw frontmatter (the tool's existing contract), so the
   // written file is the thing to assert on. The desktop's own reader coerces
   // these to numbers — covered in backlog.test.ts.
   test('sets related and duplicate_of in the ticket frontmatter', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     const [res] = callTools(home, [
       { name: 'update_ticket', arguments: { slug: '0001-seed', related: [2, 3], duplicateOf: 4 } },
     ])
@@ -314,8 +325,8 @@ describe('update_ticket relations', () => {
   })
 
   test('duplicateOf 0 clears the link rather than writing a bogus id', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     callTools(home, [
       { name: 'update_ticket', arguments: { slug: '0001-seed', duplicateOf: 4 } },
       { name: 'update_ticket', arguments: { slug: '0001-seed', duplicateOf: 0 } },
@@ -326,8 +337,8 @@ describe('update_ticket relations', () => {
   })
 
   test('an update that mentions neither relation leaves both untouched', () => {
-    const { home, repo } = setup()
-    const path = seed(join(repo, '.TerMinal', 'backlog'))
+    const { home, repoName } = setup()
+    const path = seed(home, repoName)
     callTools(home, [
       { name: 'update_ticket', arguments: { slug: '0001-seed', related: [9] } },
       { name: 'update_ticket', arguments: { slug: '0001-seed', status: 'in-progress' } },
