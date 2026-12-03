@@ -68,6 +68,54 @@ describe('readStatusLine', () => {
     writeFileSync(file, 'not json{')
     expect(readStatusLine(SID)).toBeNull()
   })
+
+  test('parses agy quota map (Gemini model prefers gemini-* buckets)', () => {
+    writeCache({
+      model: { id: 'gemini-4-neon', display_name: 'Gemini 4 Neon' },
+      context_window: { context_window_size: 1_000_000, used_percentage: 24.5 },
+      quota: {
+        'gemini-5h': {
+          remaining_fraction: 0.88,
+          reset_time: '2026-12-03T06:14:00Z',
+          reset_in_seconds: 14400,
+        },
+        'gemini-weekly': {
+          remaining_fraction: 0.71,
+          reset_time: '2026-12-10T01:14:00Z',
+          reset_in_seconds: 432000,
+        },
+        '3p-5h': {
+          remaining_fraction: 1,
+          reset_time: '1970-01-01T00:00:00Z',
+        },
+      },
+    })
+    const sl = readStatusLine(SID)
+    expect(sl?.quotaPool).toBe('Gemini')
+    expect(sl?.fiveHour?.pct).toBeCloseTo(12, 5)
+    expect(sl?.fiveHour?.resetsAt).toBe(Math.floor(Date.parse('2026-12-03T06:14:00Z') / 1000))
+    expect(sl?.sevenDay?.pct).toBeCloseTo(29, 5)
+    expect(sl?.sevenDay?.resetsAt).toBe(Math.floor(Date.parse('2026-12-10T01:14:00Z') / 1000))
+    expect(sl?.contextWindowSize).toBe(1_000_000)
+    expect(sl?.contextUsedPct).toBe(24.5)
+  })
+
+  test('parses agy quota map (Claude/GPT model prefers 3p-* buckets and ignores epoch-0 reset)', () => {
+    writeCache({
+      model: { id: 'claude-opus-5-5', display_name: 'Claude Opus 5.5' },
+      quota: {
+        'gemini-5h': { remaining_fraction: 0.5, reset_time: '2026-12-03T06:14:00Z' },
+        '3p-5h': { remaining_fraction: 0.9, reset_time: '1970-01-01T00:00:00Z' },
+        '3p-weekly': { remaining_fraction: 0.8, reset_in_seconds: 3600 },
+      },
+    })
+    const sl = readStatusLine(SID)
+    expect(sl?.quotaPool).toBe('Claude & GPT')
+    expect(sl?.fiveHour?.pct).toBeCloseTo(10, 5)
+    expect(sl?.fiveHour?.resetsAt).toBeNull()
+    expect(sl?.sevenDay?.pct).toBeCloseTo(20, 5)
+    expect(sl?.sevenDay?.resetsAt).toBeGreaterThan(0)
+  })
 })
 
 describe('statuslineSettingsArg', () => {
@@ -75,5 +123,11 @@ describe('statuslineSettingsArg', () => {
     const j = JSON.parse(statuslineSettingsArg())
     expect(j.statusLine.type).toBe('command')
     expect(j.statusLine.command).toContain('statusline-shim.sh')
+  })
+
+  test('points agy statusLine.command at the agy shim', () => {
+    const j = JSON.parse(statuslineSettingsArg('antigravity'))
+    expect(j.statusLine.type).toBe('command')
+    expect(j.statusLine.command).toContain('agy-statusline-shim.sh')
   })
 })
