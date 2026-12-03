@@ -12,13 +12,20 @@ export type { EnvDetect } from '../shared/types/app'
 // claude) aren't found by execFile/spawn — the MRs/CI/merge features silently
 // no-op as "not authenticated". Resolve the real login-shell PATH once at
 // startup and merge in the well-known bin dirs as a fallback.
-export function fixPath(): void {
+//
+// This runs synchronously before the first window exists, so the timeout must
+// really end the probe. An interactive shell (`-i`) can ignore SIGTERM, the
+// default kill signal: when a slow probe hit the timeout, the zsh trapped it,
+// ran its exit hooks and never exited, and the app hung with no window
+// (ticket 0046). SIGKILL can't be ignored.
+export function fixPath(timeoutMs = 5000): void {
   let resolved = ''
   try {
     const shell = process.env.SHELL || '/bin/zsh'
     const out = execFileSync(shell, ['-ilc', 'echo "__GT_PATH__:$PATH"'], {
       encoding: 'utf8',
-      timeout: 5000,
+      timeout: timeoutMs,
+      killSignal: 'SIGKILL',
       stdio: ['ignore', 'pipe', 'ignore'],
     })
     const line = out.split('\n').find((l) => l.startsWith('__GT_PATH__:'))
