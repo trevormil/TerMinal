@@ -224,8 +224,24 @@ cp -R "$APP" "$STAGE"
 xattr -cr "$STAGE"
 
 if [[ "${TERMINAL_RELEASE_NO_RELAUNCH:-}" != "1" ]]; then
+  # Ask the running app to quit, then make sure it actually did. A hung app
+  # (e.g. its main thread stuck at startup, ticket 0046) never processes the
+  # SIGTERM; swapping the bundle under it and running `open` then only
+  # refocused the stale process, and the new build never launched.
   pkill -f "$DEST/Contents/MacOS" 2>/dev/null || true
-  sleep 1
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    pgrep -f "$DEST/Contents/MacOS" >/dev/null 2>&1 || break
+    sleep 0.5
+  done
+  if pgrep -f "$DEST/Contents/MacOS" >/dev/null 2>&1; then
+    echo "▸ running TerMinal didn't quit within 5s — force-killing it"
+    pkill -9 -f "$DEST/Contents/MacOS" 2>/dev/null || true
+    sleep 1
+  fi
+  if pgrep -f "$DEST/Contents/MacOS" >/dev/null 2>&1; then
+    echo "✗ TerMinal is still running; quit it and re-run (new build staged at $STAGE)" >&2
+    exit 1
+  fi
 fi
 OLD="${DEST}.old"
 rm -rf "$OLD"
