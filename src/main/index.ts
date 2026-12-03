@@ -302,7 +302,7 @@ function installBinariesAndReconcile() {
   // context_window_size from a per-session cache instead of the throttled API.
   installStatuslineShim()
   // Once the MCP binary is on disk, register it with Claude Code (~/.claude.json)
-  // and Codex CLI (~/.codex/config.toml) so every spawned agent — TerMinal's own
+  // Codex CLI (~/.codex/config.toml) and agy (~/.gemini/config/mcp_config.json) so every spawned agent — TerMinal's own
   // or ad-hoc — discovers the harness tools natively without per-repo config.
   // Idempotent: stale registrations are updated to the current bun path; no-op
   // when already correct.
@@ -311,6 +311,7 @@ function installBinariesAndReconcile() {
     if (!r.claude.ok)
       console.warn(`mcp register claude: ${r.claude.action} (${r.claude.error || ''})`)
     if (!r.codex.ok) console.warn(`mcp register codex: ${r.codex.action} (${r.codex.error || ''})`)
+    if (!r.agy.ok) console.warn(`mcp register agy: ${r.agy.action} (${r.agy.error || ''})`)
   } catch (e) {
     console.warn(`mcp register failed: ${(e as Error).message}`)
   }

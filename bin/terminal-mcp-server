@@ -3022,8 +3022,10 @@ function handleRequest(req) {
       serverInfo: { name: "terminal-harness", version: "0.1.0" }
     });
   }
-  if (method === "notifications/initialized")
+  if (id === undefined || id === null)
     return;
+  if (method === "ping")
+    return jsonRpc(id, {});
   if (method === "tools/list") {
     return jsonRpc(id, { tools: exposedTools() });
   }
