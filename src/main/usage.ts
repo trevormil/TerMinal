@@ -1,22 +1,38 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { userInfo } from 'node:os'
-import { readStatusLine } from './statusline'
+import { promisify } from 'node:util'
+import { enginePath } from './settings'
+import { parseAgyQuotaBucket, parseAgyQuotaMap, readStatusLine } from './statusline'
+import type { SessionEngineId } from '../shared/engines'
 import type { Usage, UsageWindow } from '../shared/types/app'
 export type { Usage } from '../shared/types/app'
 
+const execFileAsync = promisify(execFile)
+
 // ---------------------------------------------------------------------------
-// Plan usage — mirrors Claude Code's `/usage`.
+// Plan usage — mirrors Claude Code's `/usage` and Antigravity's `agy usage`.
 //
-// Source: GET https://api.anthropic.com/api/oauth/usage with the OAuth token
-// Claude Code stores in the macOS keychain ("Claude Code-credentials"). The
-// response carries rate_limits.{five_hour,seven_day}.{used_percentage,resets_at}
-// plus overage info. This endpoint is rate-limited, so we cache for 2 min and
-// serve the last good value (and back off) on 429.
+// Claude:
+//   Primary: statusLine cache (zero API calls, never throttled).
+//   Fallback: GET https://api.anthropic.com/api/oauth/usage with the OAuth
+//   token in the macOS keychain ("Claude Code-credentials"). Cached + backoff
+//   on 429.
+//
+// Antigravity (`agy`):
+//   Primary: statusLine cache (`quota.{gemini,3p}-{5h,weekly}`).
+//   Fallback: `agy usage --json` (cached for TTL).
 // ---------------------------------------------------------------------------
 
 const TTL = 30_000
 let cache: Usage | null = null
+let agyCache: Usage | null = null
 let backoffUntil = 0
+
+export function _resetUsageCacheForTest(): void {
+  cache = null
+  agyCache = null
+  backoffUntil = 0
+}
 
 function keychainOauth(): {
   accessToken: string
@@ -48,7 +64,112 @@ function win(w: any): UsageWindow {
   return { pct, resetsAt }
 }
 
-export async function readUsage(sessionId?: string): Promise<Usage> {
+/** Parse stdout from `agy usage --json` into TerMinal's Usage shape. */
+export function parseAgyUsageJson(raw: string, modelHint?: string, now = Date.now()): Usage {
+  const j: any = JSON.parse(raw)
+  const groups: any[] = Array.isArray(j?.command?.data?.groups) ? j.command.data.groups : []
+  const byId: Record<string, any> = {}
+  for (const g of groups) {
+    if (!Array.isArray(g?.buckets)) continue
+    for (const b of g.buckets) {
+      if (b && typeof b.id === 'string') byId[b.id] = b
+    }
+  }
+  let { fiveHour, sevenDay, quotaPool } = parseAgyQuotaMap(
+    byId,
+    modelHint ? { id: modelHint } : undefined,
+    now,
+  )
+  // Fallback if bucket IDs ever change: match by `window` on the first group.
+  if (!fiveHour && !sevenDay && groups[0]?.buckets) {
+    for (const b of groups[0].buckets) {
+      if (b?.window === '5h' && !fiveHour) fiveHour = parseAgyQuotaBucket(b, now)
+      if (b?.window === 'weekly' && !sevenDay) sevenDay = parseAgyQuotaBucket(b, now)
+    }
+    if (fiveHour || sevenDay) quotaPool = groups[0].name || 'Antigravity'
+  }
+  if (!fiveHour && !sevenDay) {
+    return {
+      ok: false,
+      plan: 'Antigravity',
+      tier: '',
+      fiveHour: null,
+      sevenDay: null,
+      overagePct: null,
+      stale: false,
+      error: 'no agy quota data',
+      ts: now,
+    }
+  }
+  return {
+    ok: true,
+    plan: quotaPool || 'Antigravity',
+    tier: '',
+    fiveHour,
+    sevenDay,
+    overagePct: null,
+    stale: false,
+    ts: now,
+  }
+}
+
+export async function readAgyUsage(
+  sessionId?: string,
+  fetchJson?: () => Promise<string>,
+): Promise<Usage> {
+  const now = Date.now()
+
+  if (sessionId) {
+    const sl = readStatusLine(sessionId)
+    if (sl && (sl.fiveHour || sl.sevenDay)) {
+      return {
+        ok: true,
+        plan: sl.quotaPool || 'Antigravity',
+        tier: '',
+        fiveHour: sl.fiveHour ?? null,
+        sevenDay: sl.sevenDay ?? null,
+        overagePct: null,
+        stale: false,
+        ts: sl.ts,
+      }
+    }
+  }
+
+  if (agyCache && now - agyCache.ts < TTL) return agyCache
+
+  try {
+    const stdout = fetchJson
+      ? await fetchJson()
+      : (
+          await execFileAsync(enginePath('antigravity'), ['usage', '--json'], {
+            encoding: 'utf8',
+            timeout: 10_000,
+            maxBuffer: 1024 * 1024,
+          })
+        ).stdout
+    const parsed = parseAgyUsageJson(stdout, undefined, now)
+    if (parsed.ok) agyCache = parsed
+    return parsed
+  } catch (e) {
+    return agyCache
+      ? { ...agyCache, stale: true }
+      : {
+          ok: false,
+          plan: 'Antigravity',
+          tier: '',
+          fiveHour: null,
+          sevenDay: null,
+          overagePct: null,
+          stale: false,
+          error: String((e as Error).message || 'agy usage failed'),
+          ts: now,
+        }
+  }
+}
+
+export async function readUsage(sessionId?: string, engine?: SessionEngineId): Promise<Usage> {
+  if (engine === 'antigravity') return readAgyUsage(sessionId)
+
   const now = Date.now()
 
   // Preferred source: the statusLine cache for the active session — zero API

@@ -24,7 +24,9 @@ function WindowRow({ label, w }: { label: string; w: UsageWindow }) {
         <span className="tabular-nums text-foreground/90">
           {w.pct.toFixed(0)}%
           {w.resetsAt && (
-            <span className="ml-1.5 text-[10.5px] text-muted-foreground">↻ {resetIn(w.resetsAt)}</span>
+            <span className="ml-1.5 text-[10.5px] text-muted-foreground">
+              ↻ {resetIn(w.resetsAt)}
+            </span>
           )}
         </span>
       </div>
@@ -33,17 +35,17 @@ function WindowRow({ label, w }: { label: string; w: UsageWindow }) {
   )
 }
 
-// Mirrors Claude Code's `/usage`: the 5-hour + weekly plan windows and any
-// overage. Polls slowly (the endpoint is rate-limited) and shows the plan tier.
+// Mirrors Claude Code's `/usage` and Antigravity's `agy usage`: the 5-hour +
+// weekly plan windows and any overage. Polls slowly and shows the plan tier.
 const plugin: Plugin<Usage> = {
   id: 'usage',
   title: 'Plan Usage',
   icon: GaugeIcon,
-  blurb: 'Your Claude subscription 5-hour + weekly limits and overage — a live /usage summary.',
+  blurb: '5-hour + weekly plan limits and overage for Claude and Antigravity (agy).',
   order: 3,
   intervalMs: 30_000,
   defaultEnabled: true,
-  engines: ['claude'],
+  engines: ['claude', 'antigravity'],
   poll: (gt) => gt.usage(),
   render: (d) => {
     if (!d) return null

@@ -235,8 +235,9 @@ export function startSession(key: string, opts: StartOpts) {
   const repoLabel = repoLabelFor(displayCwd)
   const startedAt = Date.now()
 
-  // Wire Claude sessions to the status-line shim (zero-API usage + context).
-  if (engine === 'claude' && !remote) args.push('--settings', statuslineSettingsArg())
+  // Wire Claude and Antigravity sessions to the status-line shim (zero-API usage + context).
+  if ((engine === 'claude' || engine === 'antigravity') && !remote)
+    args.push('--settings', statuslineSettingsArg(engine))
 
   // Seed the FIRST prompt as a launch argument instead of pasting it into the
   // booted TUI after a readiness heuristic (see engine-seed.ts) — deterministic,

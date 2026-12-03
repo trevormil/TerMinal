@@ -18,7 +18,10 @@ export function registerDataIpc(deps: DataIpcDeps): void {
   // ---- data IPC (plugin pollers; all keyed to the attached session) ----
   handle('data:transcript', () => readTranscriptStats(deps.cur().sessionId))
   handle('data:harness-tdd', () => readHarnessTdd(deps.cur().cwd))
-  handle('data:usage', () => readUsage(deps.cur().sessionId))
+  handle('data:usage', () => {
+    const cur = deps.cur()
+    return readUsage(cur.sessionId, cur.engine)
+  })
   handle('data:git-status', () => {
     return deps.activeDaemon().gitStatus()
   })
