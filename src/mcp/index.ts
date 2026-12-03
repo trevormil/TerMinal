@@ -173,7 +173,11 @@ export function handleRequest(req: Args): void {
       serverInfo: { name: 'terminal-harness', version: '0.1.0' },
     })
   }
-  if (method === 'notifications/initialized') return // notification, no reply
+  // A message with no `id` is a notification (initialized, roots/list_changed,
+  // cancelled, …). JSON-RPC forbids replying to one; an id-less error reply makes
+  // strict clients (Antigravity/agy) drop the connection (ticket 0045).
+  if (id === undefined || id === null) return
+  if (method === 'ping') return jsonRpc(id, {})
   if (method === 'tools/list') {
     return jsonRpc(id, { tools: exposedTools() })
   }
