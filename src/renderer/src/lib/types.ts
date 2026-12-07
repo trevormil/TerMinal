@@ -366,6 +366,8 @@ export type TmPluginStatus = {
   version?: string
   path?: string
   codexSkills?: number
+  agySkills?: number
+  agyForeign?: boolean
   /** A marketplace-installed plugin also named tm, which Claude loads instead. */
   shadowedBy?: string
 }

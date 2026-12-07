@@ -3,6 +3,26 @@
 Human-facing running log of non-obvious decisions and deviations, per
 CLAUDE.md §2. Newest first.
 
+## 2026-12-07 — Ticket #47: tm skills as a native Antigravity (agy) plugin
+
+- **Hand-staged plugin, not `agy plugin install`.** A trial `agy plugin install`
+  of plugin/ (scratch HOME) converts the Claude layout but leaves
+  `${CLAUDE_PLUGIN_ROOT}` literal in 16 skill files, and shelling out at launch
+  would depend on `agy` being on PATH (the #0046 class of startup bug). TerMinal
+  writes `~/.gemini/config/plugins/tm` itself: root `plugin.json`, `skills/` with
+  the plugin root resolved (shared `resolvePluginRoot` helper, also used by the
+  codex sync), and a `.terminal-managed` marker.
+- **Ownership:** an unmarked `plugins/tm` (e.g. the user's own `agy plugin
+  install`) is never replaced; Settings → Updates shows it as left alone.
+- **agents/ is not copied:** those are TerMinal contracts, which agy would flag
+  as "never loaded" subagents.
+- **One test seam, `TERMINAL_AGY_CONFIG_DIR`** (default `~/.gemini/config`),
+  shared by the install and the Skills scan. No-op when that dir is missing.
+- **Verified:** `agy plugin validate` on the staged real plugin passes (35
+  skills; only a "no logo" note). **Not yet verified:** how agy names the skills
+  in a live session (`/tm:ticket` vs `/ticket`). Needs a release + a real agy
+  session.
+
 ## 2026-07-20 — Ticket #36: openai-compat engine (self-hosted models)
 
 - **The ticket's "sealed key never returned to the renderer" claim doesn't

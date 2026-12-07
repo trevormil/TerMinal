@@ -32,6 +32,8 @@ for (const key of [
   'TERMINAL_CLAUDE_SKILLS_DIR',
   'TERMINAL_CODEX_SKILLS_DIR',
   'TERMINAL_CLAUDE_PLUGINS_DIR',
+  // Antigravity's ~/.gemini/config: the agy plugin sync replaces plugins/tm there.
+  'TERMINAL_AGY_CONFIG_DIR',
   'TERMINAL_REPO_STATE_DIR',
 ]) {
   if (!process.env[key]) process.env[key] = mkdtempSync(join(tmpdir(), 'terminal-test-skills-'))

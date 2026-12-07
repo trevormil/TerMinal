@@ -9,6 +9,7 @@ import {
   readlinkSync,
   existsSync,
   symlinkSync,
+  readdirSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
@@ -298,5 +299,88 @@ describe('global script agents', () => {
     const res = installTmPlugin(src, { configDir: cfg, claudeSkillsDir: skills })
     expect(res.ok).toBe(true)
     expect(existsSync(join(cfg, 'scripts'))).toBe(false)
+  })
+})
+
+describe('antigravity (agy) native plugin', () => {
+  let agy: string
+  const install = () =>
+    installTmPlugin(src, { configDir: cfg, claudeSkillsDir: skills, agyConfigDir: agy })
+
+  beforeEach(() => {
+    agy = join(tmp, 'gemini-config')
+    mkdirSync(agy, { recursive: true })
+    writeFileSync(
+      join(src, 'skills', 'ticket', 'SKILL.md'),
+      '---\nname: ticket\ndescription: d\n---\nRun ${CLAUDE_PLUGIN_ROOT}/bin/activity\n',
+    )
+  })
+
+  test('installs plugins/tm with a root plugin.json and plugin root resolved', () => {
+    expect(install().ok).toBe(true)
+    const tm = join(agy, 'plugins', 'tm')
+    const manifest = JSON.parse(readFileSync(join(tm, 'plugin.json'), 'utf8'))
+    expect(manifest).toMatchObject({ name: 'tm', version: '0.1.0' })
+    const out = readFileSync(join(tm, 'skills', 'ticket', 'SKILL.md'), 'utf8')
+    expect(out).toContain('name: ticket') // agy namespaces plugin skills itself
+    expect(out).toContain(`${join(cfg, 'plugin')}/bin/activity`)
+    expect(out).not.toContain('CLAUDE_PLUGIN_ROOT')
+    // the plugin's agents/ are TerMinal contracts, never agy subagents
+    expect(existsSync(join(tm, 'agents'))).toBe(false)
+  })
+
+  test('nested skill files (helper bins, prompts) are resolved too', () => {
+    mkdirSync(join(src, 'skills', 'ticket', 'bin'), { recursive: true })
+    writeFileSync(join(src, 'skills', 'ticket', 'bin', 'x'), 'cat ${CLAUDE_PLUGIN_ROOT}/p.md\n')
+    install()
+    const out = readFileSync(join(agy, 'plugins', 'tm', 'skills', 'ticket', 'bin', 'x'), 'utf8')
+    expect(out).toBe(`cat ${join(cfg, 'plugin')}/p.md\n`)
+  })
+
+  test('update drops skills removed from the source and sweeps nothing else', () => {
+    mkdirSync(join(src, 'skills', 'gone'), { recursive: true })
+    writeFileSync(join(src, 'skills', 'gone', 'SKILL.md'), '---\nname: gone\n---\n')
+    mkdirSync(join(agy, 'plugins', 'mine'), { recursive: true })
+    install()
+    rmSync(join(src, 'skills', 'gone'), { recursive: true })
+    install()
+    expect(existsSync(join(agy, 'plugins', 'tm', 'skills', 'gone'))).toBe(false)
+    expect(existsSync(join(agy, 'plugins', 'tm', 'skills', 'ticket'))).toBe(true)
+    expect(existsSync(join(agy, 'plugins', 'mine'))).toBe(true)
+    // no staging/old leftovers next to plugins/
+    expect(readdirSync(agy).filter((e) => e.startsWith('.tm-plugin'))).toEqual([])
+  })
+
+  test("never replaces a plugins/tm it doesn't own", () => {
+    mkdirSync(join(agy, 'plugins', 'tm'), { recursive: true })
+    writeFileSync(join(agy, 'plugins', 'tm', 'plugin.json'), '{"name":"tm","mine":true}')
+    expect(install().ok).toBe(true)
+    expect(readFileSync(join(agy, 'plugins', 'tm', 'plugin.json'), 'utf8')).toContain('mine')
+    const st = tmPluginStatus({ configDir: cfg, claudeSkillsDir: skills, agyConfigDir: agy })
+    expect(st.agyForeign).toBe(true)
+    expect(st.agySkills).toBe(0)
+  })
+
+  test('no-op when agy is not installed — never creates its config dir', () => {
+    const missing = join(tmp, 'no-gemini', 'config')
+    const res = installTmPlugin(src, {
+      configDir: cfg,
+      claudeSkillsDir: skills,
+      agyConfigDir: missing,
+    })
+    expect(res.ok).toBe(true)
+    expect(existsSync(join(tmp, 'no-gemini'))).toBe(false)
+  })
+
+  test('status counts installed agy skills', () => {
+    install()
+    const st = tmPluginStatus({ configDir: cfg, claudeSkillsDir: skills, agyConfigDir: agy })
+    expect(st.agySkills).toBe(1)
+    expect(st.agyForeign).toBeUndefined()
+  })
+
+  test('default path is the test-preload override, never the real ~/.gemini', () => {
+    expect(process.env.TERMINAL_AGY_CONFIG_DIR).toBeDefined()
+    expect(process.env.TERMINAL_AGY_CONFIG_DIR!.startsWith(join(homedir(), '.gemini'))).toBe(false)
   })
 })

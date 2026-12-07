@@ -28,6 +28,8 @@ export type PluginPaths = {
   claudeSkillsDir?: string
   codexSkillsDir?: string
   pluginsDir?: string
+  /** Antigravity's config dir (~/.gemini/config); plugins land in <it>/plugins/tm. */
+  agyConfigDir?: string
 }
 export type PluginInstallResult = { ok: true; version: string } | { ok: false; error: string }
 export type PluginStatus = {
@@ -36,6 +38,10 @@ export type PluginStatus = {
   version?: string
   path?: string
   codexSkills?: number
+  /** tm skills installed as a native Antigravity (agy) plugin; 0 when agy is absent. */
+  agySkills?: number
+  /** An unmanaged ~/.gemini/config/plugins/tm (e.g. a manual `agy plugin install`) we left alone. */
+  agyForeign?: boolean
   /** A marketplace-installed plugin also named tm, which Claude loads instead. */
   shadowedBy?: string
 }
@@ -45,6 +51,7 @@ function resolvePaths(opts?: PluginPaths): {
   claudeSkillsDir: string
   codexSkillsDir: string
   pluginsDir: string
+  agyConfigDir: string
 } {
   // Env overrides are the same seam as terminalConfigDir(): syncCodexSkills
   // DELETES managed tm-* dirs, so a caller that forgets to pass a path must
@@ -64,7 +71,15 @@ function resolvePaths(opts?: PluginPaths): {
       opts?.pluginsDir ??
       process.env.TERMINAL_CLAUDE_PLUGINS_DIR ??
       join(homedir(), '.claude', 'plugins'),
+    agyConfigDir: opts?.agyConfigDir ?? agyConfigDir(),
   }
+}
+
+// Antigravity's (agy) config dir. Same env seam as the paths above: the agy
+// sync replaces <it>/plugins/tm, so a test must never fall through to the real
+// one. Also read by skills.ts to list agy skills.
+export function agyConfigDir(): string {
+  return process.env.TERMINAL_AGY_CONFIG_DIR ?? join(homedir(), '.gemini', 'config')
 }
 
 // A plugin installed from a marketplace under the name `tm` wins over the
@@ -94,7 +109,7 @@ function readVersion(pluginDir: string): string | undefined {
 }
 
 export function installTmPlugin(srcDir: string, opts?: PluginPaths): PluginInstallResult {
-  const { configDir, claudeSkillsDir, codexSkillsDir } = resolvePaths(opts)
+  const { configDir, claudeSkillsDir, codexSkillsDir, agyConfigDir } = resolvePaths(opts)
   const manifest = join(srcDir, '.claude-plugin', 'plugin.json')
   if (!existsSync(manifest))
     return { ok: false, error: `plugin source missing manifest: ${manifest}` }
@@ -173,6 +188,13 @@ export function installTmPlugin(srcDir: string, opts?: PluginPaths): PluginInsta
   // must never fail the Claude-side install.
   try {
     syncCodexSkills(dest, codexSkillsDir)
+  } catch {
+    /* best effort */
+  }
+  // Antigravity loads native plugins from <config>/plugins/<name>/ — same
+  // best-effort contract as codex.
+  try {
+    syncAgyPlugin(dest, agyConfigDir, version)
   } catch {
     /* best effort */
   }
@@ -271,12 +293,12 @@ export function syncCodexSkills(pluginDir: string, codexSkillsDir: string): void
     const stagingDir = `${dest}.staging-${process.pid}`
     rmSync(stagingDir, { recursive: true, force: true })
     cpSync(join(srcSkills, name), stagingDir, { recursive: true })
-    for (const file of walkFiles(stagingDir)) {
-      const body = readFileSync(file, 'utf8')
-      let next = body.replaceAll('${CLAUDE_PLUGIN_ROOT}', pluginDir)
-      if (file === join(stagingDir, 'SKILL.md'))
-        next = next.replace(/^name:\s*\S+\s*$/m, `name: ${destName}`)
-      if (next !== body) writeFileSync(file, next)
+    resolvePluginRoot(stagingDir, pluginDir)
+    const skillMd = join(stagingDir, 'SKILL.md')
+    if (existsSync(skillMd)) {
+      const body = readFileSync(skillMd, 'utf8')
+      const next = body.replace(/^name:\s*\S+\s*$/m, `name: ${destName}`)
+      if (next !== body) writeFileSync(skillMd, next)
     }
     rmSync(dest, { recursive: true, force: true })
     renameSync(stagingDir, dest)
@@ -292,6 +314,72 @@ export function syncCodexSkills(pluginDir: string, codexSkillsDir: string): void
       if (pid && isProcessAlive(pid)) continue
     }
     rmSync(join(codexSkillsDir, entry), { recursive: true, force: true })
+  }
+}
+
+// ${CLAUDE_PLUGIN_ROOT} is a Claude-only substitution; every other harness sees
+// it literally. Rewrite it to the real plugin path in a copied tree.
+function resolvePluginRoot(dir: string, pluginDir: string): void {
+  for (const file of walkFiles(dir)) {
+    const body = readFileSync(file, 'utf8')
+    const next = body.replaceAll('${CLAUDE_PLUGIN_ROOT}', pluginDir)
+    if (next !== body) writeFileSync(file, next)
+  }
+}
+
+// Written into the agy plugin dir we own. A plugins/tm without it belongs to
+// the user (say, their own `agy plugin install`) and is never replaced.
+export const AGY_MANAGED_MARKER = '.terminal-managed'
+
+// Install the tm skills as a native Antigravity plugin at
+// <agyConfigDir>/plugins/tm: a root plugin.json (agy does not load the Claude
+// .claude-plugin/ layout as-is) and skills/ with ${CLAUDE_PLUGIN_ROOT}
+// resolved. agy namespaces plugin skills itself, so names stay unprefixed. The
+// plugin's agents/ are TerMinal contracts, not agy subagents, and stay out.
+// No-op when agy isn't installed (config dir missing) — never create it.
+export function syncAgyPlugin(pluginDir: string, agyConfigDir: string, version: string): void {
+  if (!existsSync(agyConfigDir)) return
+  const srcSkills = join(pluginDir, 'skills')
+  if (!existsSync(srcSkills)) return
+  const pluginsDir = join(agyConfigDir, 'plugins')
+  const dest = join(pluginsDir, 'tm')
+  if (existsSync(dest) && !existsSync(join(dest, AGY_MANAGED_MARKER))) return
+
+  // Staged OUTSIDE plugins/ so agy never discovers a half-written plugin, then
+  // swapped in with two renames (same shape as installTmPlugin).
+  const staging = join(agyConfigDir, `.tm-plugin.staging-${process.pid}`)
+  const old = join(agyConfigDir, `.tm-plugin.old-${process.pid}`)
+  rmSync(staging, { recursive: true, force: true })
+  rmSync(old, { recursive: true, force: true })
+  mkdirSync(staging, { recursive: true })
+  cpSync(srcSkills, join(staging, 'skills'), { recursive: true })
+  resolvePluginRoot(join(staging, 'skills'), pluginDir)
+  let description = ''
+  try {
+    const m = JSON.parse(readFileSync(join(pluginDir, '.claude-plugin', 'plugin.json'), 'utf8'))
+    if (typeof m.description === 'string') description = m.description
+  } catch {
+    /* manifest already validated by the caller */
+  }
+  writeFileSync(
+    join(staging, 'plugin.json'),
+    JSON.stringify({ name: 'tm', version, author: 'TerMinal', description }, null, 2) + '\n',
+  )
+  writeFileSync(join(staging, AGY_MANAGED_MARKER), `Managed by TerMinal from ${pluginDir}\n`)
+  mkdirSync(pluginsDir, { recursive: true })
+  try {
+    if (existsSync(dest)) renameSync(dest, old)
+    renameSync(staging, dest)
+  } catch (e) {
+    if (!existsSync(dest) && existsSync(old)) renameSync(old, dest)
+    rmSync(staging, { recursive: true, force: true })
+    throw e
+  }
+  rmSync(old, { recursive: true, force: true })
+  for (const entry of readdirSync(agyConfigDir)) {
+    const m = entry.match(/^\.tm-plugin\.(?:staging|old)-(\d+)$/)
+    if (m && Number(m[1]) !== process.pid && !isProcessAlive(Number(m[1])))
+      rmSync(join(agyConfigDir, entry), { recursive: true, force: true })
   }
 }
 
@@ -313,7 +401,8 @@ function* walkFiles(dir: string): Generator<string> {
 }
 
 export function tmPluginStatus(opts?: PluginPaths): PluginStatus {
-  const { configDir, claudeSkillsDir, codexSkillsDir, pluginsDir } = resolvePaths(opts)
+  const { configDir, claudeSkillsDir, codexSkillsDir, pluginsDir, agyConfigDir } =
+    resolvePaths(opts)
   const dest = join(configDir, 'plugin')
   const installed = existsSync(join(dest, '.claude-plugin', 'plugin.json'))
   let linked = false
@@ -334,11 +423,27 @@ export function tmPluginStatus(opts?: PluginPaths): PluginStatus {
   } catch {
     /* codex not installed */
   }
+  let agySkills = 0
+  let agyForeign = false
+  const agyTm = join(agyConfigDir, 'plugins', 'tm')
+  if (existsSync(agyTm)) {
+    if (!existsSync(join(agyTm, AGY_MANAGED_MARKER))) agyForeign = true
+    else
+      try {
+        agySkills = readdirSync(join(agyTm, 'skills')).filter((e) =>
+          existsSync(join(agyTm, 'skills', e, 'SKILL.md')),
+        ).length
+      } catch {
+        /* no skills dir */
+      }
+  }
   const shadowedBy = findShadowingInstall(pluginsDir)
   return {
     installed,
     linked,
     codexSkills,
+    agySkills,
+    ...(agyForeign ? { agyForeign } : {}),
     ...(shadowedBy ? { shadowedBy } : {}),
     ...(installed ? { version: readVersion(dest), path: dest } : {}),
   }
