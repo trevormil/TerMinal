@@ -3,8 +3,9 @@
 #
 #   ./bootstrap.sh /path/to/target-repo
 #
-# Seeds only what is genuinely REPO-OWNED: CI, the docs skeleton, CLAUDE.md,
-# PR/MR templates, .editorconfig, and .gitignore entries.
+# Seeds only what is genuinely REPO-OWNED: CI, the docs skeleton, CLAUDE.md
+# (plus an AGENTS.md pointer to it), PR/MR templates, .editorconfig, and
+# .gitignore entries.
 #
 # Everything else is global now and is NOT copied:
 #   - skills/hooks/bin  → the tm plugin (~/.config/TerMinal/plugin, installed
@@ -272,6 +273,16 @@ if [ -f "$DST/CLAUDE.md" ]; then
 else
   cp "$SRC/CLAUDE.md" "$DST/CLAUDE.md"
   say "CLAUDE.md installed (fill in the project-specific placeholders)"
+fi
+
+# --- AGENTS.md — points other harnesses at CLAUDE.md --------------------------
+# Codex and Antigravity read AGENTS.md, not CLAUDE.md. A repo's own AGENTS.md is
+# left alone: it may carry rules of its own.
+if [ -f "$DST/AGENTS.md" ]; then
+  say "AGENTS.md EXISTS → left as is (make sure it points agents at CLAUDE.md)"
+else
+  cp "$SRC/AGENTS.md" "$DST/AGENTS.md"
+  say "AGENTS.md installed (points Codex/Antigravity at CLAUDE.md)"
 fi
 
 # --- .gitignore — append our entries if missing ------------------------------

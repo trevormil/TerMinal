@@ -3,6 +3,21 @@
 Human-facing running log of non-obvious decisions and deviations, per
 CLAUDE.md §2. Newest first.
 
+## 2026-12-07 — Ticket #49: AGENTS.md → CLAUDE.md
+
+- **A pointer file, not a symlink.** Each `AGENTS.md` (repo root + template)
+  holds one sentence for Codex ("Read CLAUDE.md first") plus agy's
+  `@[CLAUDE.md](CLAUDE.md)` include, which agy expands inline. No committed
+  symlinks exist in the repo, and bootstrap copies files one at a time.
+- **Added beyond the ticket:** `bootstrap.sh` seeds `AGENTS.md` too (the ticket
+  only named the template dir, which `bootstrap.sh` doesn't copy wholesale). A
+  repo's existing `AGENTS.md` is never touched.
+- **Size guard:** agy caps one rule file at 24 KB after expanding includes. A
+  test keeps both CLAUDE.md files under 23 KB (today 9.7 KB and 14 KB).
+- **Verified live:** `agy -p` in the branch quoted a detail that exists only
+  in CLAUDE.md (Runs tab order 3.45). The same prompt on a checkout without
+  AGENTS.md answered "NOT IN CONTEXT".
+
 ## 2026-12-07 — Ticket #48: agy lifecycle hooks
 
 - **One adapter, not dual-format scripts.** `plugin/hooks/agy-hook.sh
