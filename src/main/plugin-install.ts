@@ -333,8 +333,8 @@ export const AGY_MANAGED_MARKER = '.terminal-managed'
 
 // Install the tm skills as a native Antigravity plugin at
 // <agyConfigDir>/plugins/tm: a root plugin.json (agy does not load the Claude
-// .claude-plugin/ layout as-is) and skills/ with ${CLAUDE_PLUGIN_ROOT}
-// resolved. agy namespaces plugin skills itself, so names stay unprefixed. The
+// .claude-plugin/ layout as-is), skills/ with ${CLAUDE_PLUGIN_ROOT} resolved,
+// and hooks.json. agy namespaces plugin skills itself, so names stay unprefixed. The
 // plugin's agents/ are TerMinal contracts, not agy subagents, and stay out.
 // No-op when agy isn't installed (config dir missing) — never create it.
 export function syncAgyPlugin(pluginDir: string, agyConfigDir: string, version: string): void {
@@ -366,6 +366,16 @@ export function syncAgyPlugin(pluginDir: string, agyConfigDir: string, version: 
     JSON.stringify({ name: 'tm', version, author: 'TerMinal', description }, null, 2) + '\n',
   )
   writeFileSync(join(staging, AGY_MANAGED_MARKER), `Managed by TerMinal from ${pluginDir}\n`)
+  // Lifecycle hooks (#0048). agy only loads hooks.json from the plugin ROOT and
+  // in its own named-hook format, so plugin/hooks/agy-hooks.json ships in that
+  // format and lands here with its script paths resolved.
+  const agyHooks = join(pluginDir, 'hooks', 'agy-hooks.json')
+  if (existsSync(agyHooks)) {
+    writeFileSync(
+      join(staging, 'hooks.json'),
+      readFileSync(agyHooks, 'utf8').replaceAll('${CLAUDE_PLUGIN_ROOT}', pluginDir),
+    )
+  }
   mkdirSync(pluginsDir, { recursive: true })
   try {
     if (existsSync(dest)) renameSync(dest, old)

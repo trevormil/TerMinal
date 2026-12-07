@@ -1,0 +1,28 @@
+{
+  "tm": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/agy-hook.sh pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "${CLAUDE_PLUGIN_ROOT}/hooks/agy-hook.sh stop-notify",
+        "timeout": 10
+      },
+      {
+        "type": "command",
+        "command": "${CLAUDE_PLUGIN_ROOT}/hooks/agy-hook.sh remote-check",
+        "timeout": 3600
+      }
+    ]
+  }
+}

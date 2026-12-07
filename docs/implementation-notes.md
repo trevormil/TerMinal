@@ -3,6 +3,35 @@
 Human-facing running log of non-obvious decisions and deviations, per
 CLAUDE.md §2. Newest first.
 
+## 2026-12-07 — Ticket #48: agy lifecycle hooks
+
+- **One adapter, not dual-format scripts.** `plugin/hooks/agy-hook.sh
+  <pre-tool-use|stop-notify|remote-check>` turns agy input into Claude's
+  shape, runs the SAME `block-main-merge.sh` / `remote-check.sh` Claude runs,
+  and turns the answer back. Claude's hooks are byte-identical, and the branch
+  rules can't drift between harnesses.
+- **Deviation from the ticket: an unblocked command gets NO decision, not
+  `{"decision":"allow"}`.** In agy, `allow` auto-approves the call, so it would
+  have silently bypassed the user's own permission prompts for every shell
+  command. agy documents that output with no valid decision "fails open", which
+  leaves its normal flow untouched.
+- **Remote session key:** `GT_TERMINAL_SESSION_ID` first, then agy's
+  `conversationId`. Remote registers sessions under the TerMinal pty id first
+  (`src/cli/remote.ts`), so matching on `conversationId` alone would never hit
+  and would fall back to the looser cwd match.
+- **stop-notify skips `USER_CANCELED` turns** and emits `{"decision":"stop"}`
+  (agy's schema requires a decision).
+- **Wiring:** `plugin/hooks/agy-hooks.json` ships in agy's named-hook format and
+  the #47 sync places it at the plugin root with its paths resolved.
+  `agy plugin validate --strict` passes on the result.
+- **Not verified live:** that agy passes its own env (e.g.
+  `TERMINAL_FORCE_MAIN`) to hooks, and the empty-output fail-open behaviour in
+  a real session. My probe run used `--dangerously-skip-permissions` and the
+  auto-mode classifier blocked it. Worth one manual `agy` session after release.
+- **Residual gap:** the guard matches agy's `run_command` tool only. If agy
+  grows another way to run shell (e.g. a persistent-terminal tool), that path
+  is unguarded.
+
 ## 2026-12-07 — Ticket #47: tm skills as a native Antigravity (agy) plugin
 
 - **Hand-staged plugin, not `agy plugin install`.** A trial `agy plugin install`

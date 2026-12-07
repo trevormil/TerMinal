@@ -372,6 +372,17 @@ describe('antigravity (agy) native plugin', () => {
     expect(existsSync(join(tmp, 'no-gemini'))).toBe(false)
   })
 
+  test('installs hooks.json at the plugin root with script paths resolved', () => {
+    mkdirSync(join(src, 'hooks'), { recursive: true })
+    writeFileSync(
+      join(src, 'hooks', 'agy-hooks.json'),
+      '{"tm":{"Stop":[{"type":"command","command":"${CLAUDE_PLUGIN_ROOT}/hooks/agy-hook.sh stop-notify"}]}}',
+    )
+    install()
+    const hooks = JSON.parse(readFileSync(join(agy, 'plugins', 'tm', 'hooks.json'), 'utf8'))
+    expect(hooks.tm.Stop[0].command).toBe(`${join(cfg, 'plugin')}/hooks/agy-hook.sh stop-notify`)
+  })
+
   test('status counts installed agy skills', () => {
     install()
     const st = tmPluginStatus({ configDir: cfg, claudeSkillsDir: skills, agyConfigDir: agy })
