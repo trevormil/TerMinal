@@ -8,6 +8,7 @@ import {
   readFileSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -108,6 +109,40 @@ describe('agy pre-tool-use → block-main-merge', () => {
     mkdirSync(join(home, '.config', 'TerMinal'), { recursive: true })
     writeFileSync(join(home, '.config', 'TerMinal', 'allow-direct-main'), `${repo}\n`)
     expect(run('pre-tool-use', toolCall('git push')).stdout).toBe('')
+  })
+
+  // agy fails open, so an unreadable command must not mean "allowed".
+  test('a renamed command field is still checked', () => {
+    const r = run('pre-tool-use', {
+      cwd: repo,
+      toolCall: { name: 'run_command', args: { commandLine: 'git push origin main' } },
+    })
+    expect(JSON.parse(r.stdout).decision).toBe('deny')
+  })
+
+  describe('without jq on PATH', () => {
+    // A PATH holding only what the adapter needs besides jq.
+    let noJq: string
+    beforeEach(() => {
+      noJq = join(tmp, 'nojq-bin')
+      mkdirSync(noJq)
+      for (const tool of ['bash', 'cat', 'dirname', 'grep']) {
+        const which = spawnSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' })
+        symlinkSync(which.stdout.trim(), join(noJq, tool))
+      }
+    })
+
+    test('push/merge commands fail closed', () => {
+      const r = run('pre-tool-use', toolCall('gh pr merge 1'), { PATH: noJq })
+      expect(r.status).toBe(0)
+      const out = JSON.parse(r.stdout)
+      expect(out.decision).toBe('deny')
+      expect(out.reason).toContain('jq')
+    })
+
+    test('other commands are left alone', () => {
+      expect(run('pre-tool-use', toolCall('ls -la'), { PATH: noJq }).stdout).toBe('')
+    })
   })
 
   test('a payload without a command is a no-op', () => {

@@ -43,6 +43,16 @@ CLAUDE.md §2. Newest first.
   `TERMINAL_FORCE_MAIN`) to hooks, and the empty-output fail-open behaviour in
   a real session. My probe run used `--dangerously-skip-permissions` and the
   auto-mode classifier blocked it. Worth one manual `agy` session after release.
+- **Fail closed when the command can't be read (from review).** agy fails
+  open, so a missing `jq` or a renamed `CommandLine` field would have switched
+  the guard off silently. Now: without `jq`, push/merge commands are denied
+  with an "install jq" reason (other commands are untouched), and a missing
+  `CommandLine` falls back to checking every string argument of the call.
+- **Known and accepted (from review):** two TerMinal instances syncing at the
+  same moment can briefly leave `plugins/tm` missing, and the next sync heals
+  it. Hook paths in hooks.json are unquoted, so a HOME containing a space would
+  break them. It isn't known whether agy runs commands through a shell, so
+  quoting could break the normal case; left as is.
 - **Residual gap:** the guard matches agy's `run_command` tool only. If agy
   grows another way to run shell (e.g. a persistent-terminal tool), that path
   is unguarded.

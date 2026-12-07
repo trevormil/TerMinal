@@ -22,7 +22,19 @@ input=$(cat)
 
 case "${1:-}" in
   pre-tool-use)
-    cmd=$(printf '%s' "$input" | jq -r '.toolCall.args.CommandLine // ""' 2>/dev/null)
+    # agy fails OPEN, so anything that stops us reading the command would
+    # silently switch the guard off. Without jq, fail CLOSED, but only for the
+    # commands this guard exists for.
+    if ! command -v jq >/dev/null 2>&1; then
+      if printf '%s' "$input" | grep -qE 'git[[:space:]]+push|(gh[[:space:]]+pr|glab[[:space:]]+mr)[[:space:]]+merge'; then
+        echo '{"decision":"deny","reason":"tm branch guard: jq is not on PATH, so this push/merge could not be checked against the main/master rules. Install jq (brew install jq)."}'
+      fi
+      exit 0
+    fi
+    # CommandLine, or, if agy ever renames that field, every string argument of
+    # the call, so a rename can't wave a push through unchecked.
+    cmd=$(printf '%s' "$input" |
+      jq -r '.toolCall.args.CommandLine // ([.toolCall.args // {} | .. | strings] | join("\n"))' 2>/dev/null)
     cwd=$(printf '%s' "$input" | jq -r '.cwd // ""' 2>/dev/null)
     [ -n "$cmd" ] || exit 0
     reason=$(jq -nc --arg c "$cmd" --arg d "$cwd" \
