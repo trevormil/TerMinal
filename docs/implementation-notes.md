@@ -3,6 +3,102 @@
 Human-facing running log of non-obvious decisions and deviations, per
 CLAUDE.md §2. Newest first.
 
+## 2026-12-07 — #47/#48 live test against agy 1.5.25
+
+The plugin was installed with `syncAgyPlugin` into a scratch git repo's
+workspace plugins dir (`.agents/plugins/tm`). Writing to the real `~/.gemini`
+was blocked by the auto-mode classifier. Then real `agy -p` sessions were run:
+
+- **Skills:** discovered under their plain names (`ticket`, `pr-creation`,
+  `code-review`, `factory`), not `tm:`-prefixed.
+- **Branch guard:** a push to main was refused: "tool call denied by pre-tool
+  hook: BLOCKED: git push targeting main/master refspec".
+- **Unblocked commands:** `echo` ran normally. A hook that prints no decision
+  leaves agy's normal flow alone, as designed.
+- **Hook env:** hooks inherit agy's environment (`GT_TERMINAL_*` seen in a probe
+  hook), so `TERMINAL_FORCE_MAIN` and the Remote session id reach the adapter.
+- **Stop:** fires with the documented payload (`terminationReason`,
+  `conversationId`, `transcriptPath`). The adapter calls `terminal-cli
+  completion-hitl Antigravity`. No Inbox item appeared because this machine has
+  `inbox.completionHook: false`, which is the correct behaviour.
+- **Not live-tested:** the global `~/.gemini/config/plugins/tm` install by the
+  app (only `agy plugin validate` on that layout), and Remote's `"continue"`
+  path (unit tests only).
+
+## 2026-12-07 — Ticket #49: AGENTS.md → CLAUDE.md
+
+- **A pointer file, not a symlink.** Each `AGENTS.md` (repo root + template)
+  holds one sentence for Codex ("Read CLAUDE.md first") plus agy's
+  `@[CLAUDE.md](CLAUDE.md)` include, which agy expands inline. No committed
+  symlinks exist in the repo, and bootstrap copies files one at a time.
+- **Added beyond the ticket:** `bootstrap.sh` seeds `AGENTS.md` too (the ticket
+  only named the template dir, which `bootstrap.sh` doesn't copy wholesale). A
+  repo's existing `AGENTS.md` is never touched.
+- **Size guard:** agy caps one rule file at 24 KB after expanding includes. A
+  test keeps both CLAUDE.md files under 23 KB (today 9.7 KB and 14 KB).
+- **Verified live:** `agy -p` in the branch quoted a detail that exists only
+  in CLAUDE.md (Runs tab order 3.45). The same prompt on a checkout without
+  AGENTS.md answered "NOT IN CONTEXT".
+
+## 2026-12-07 — Ticket #48: agy lifecycle hooks
+
+- **One adapter, not dual-format scripts.** `plugin/hooks/agy-hook.sh
+  <pre-tool-use|stop-notify|remote-check>` turns agy input into Claude's
+  shape, runs the SAME `block-main-merge.sh` / `remote-check.sh` Claude runs,
+  and turns the answer back. Claude's hooks are byte-identical, and the branch
+  rules can't drift between harnesses.
+- **Deviation from the ticket: an unblocked command gets NO decision, not
+  `{"decision":"allow"}`.** In agy, `allow` auto-approves the call, so it would
+  have silently bypassed the user's own permission prompts for every shell
+  command. agy documents that output with no valid decision "fails open", which
+  leaves its normal flow untouched.
+- **Remote session key:** `GT_TERMINAL_SESSION_ID` first, then agy's
+  `conversationId`. Remote registers sessions under the TerMinal pty id first
+  (`src/cli/remote.ts`), so matching on `conversationId` alone would never hit
+  and would fall back to the looser cwd match.
+- **stop-notify skips `USER_CANCELED` turns** and emits `{"decision":"stop"}`
+  (agy's schema requires a decision).
+- **Wiring:** `plugin/hooks/agy-hooks.json` ships in agy's named-hook format and
+  the #47 sync places it at the plugin root with its paths resolved.
+  `agy plugin validate --strict` passes on the result.
+- **Not verified live:** that agy passes its own env (e.g.
+  `TERMINAL_FORCE_MAIN`) to hooks, and the empty-output fail-open behaviour in
+  a real session. My probe run used `--dangerously-skip-permissions` and the
+  auto-mode classifier blocked it. Worth one manual `agy` session after release.
+- **Fail closed when the command can't be read (from review).** agy fails
+  open, so a missing `jq` or a renamed `CommandLine` field would have switched
+  the guard off silently. Now: without `jq`, push/merge commands are denied
+  with an "install jq" reason (other commands are untouched), and a missing
+  `CommandLine` falls back to checking every string argument of the call.
+- **Known and accepted (from review):** two TerMinal instances syncing at the
+  same moment can briefly leave `plugins/tm` missing, and the next sync heals
+  it. Hook paths in hooks.json are unquoted, so a HOME containing a space would
+  break them. It isn't known whether agy runs commands through a shell, so
+  quoting could break the normal case; left as is.
+- **Residual gap:** the guard matches agy's `run_command` tool only. If agy
+  grows another way to run shell (e.g. a persistent-terminal tool), that path
+  is unguarded.
+
+## 2026-12-07 — Ticket #47: tm skills as a native Antigravity (agy) plugin
+
+- **Hand-staged plugin, not `agy plugin install`.** A trial `agy plugin install`
+  of plugin/ (scratch HOME) converts the Claude layout but leaves
+  `${CLAUDE_PLUGIN_ROOT}` literal in 16 skill files, and shelling out at launch
+  would depend on `agy` being on PATH (the #0046 class of startup bug). TerMinal
+  writes `~/.gemini/config/plugins/tm` itself: root `plugin.json`, `skills/` with
+  the plugin root resolved (shared `resolvePluginRoot` helper, also used by the
+  codex sync), and a `.terminal-managed` marker.
+- **Ownership:** an unmarked `plugins/tm` (e.g. the user's own `agy plugin
+  install`) is never replaced; Settings → Updates shows it as left alone.
+- **agents/ is not copied:** those are TerMinal contracts, which agy would flag
+  as "never loaded" subagents.
+- **One test seam, `TERMINAL_AGY_CONFIG_DIR`** (default `~/.gemini/config`),
+  shared by the install and the Skills scan. No-op when that dir is missing.
+- **Verified:** `agy plugin validate` on the staged real plugin passes (35
+  skills; only a "no logo" note). **Not yet verified:** how agy names the skills
+  in a live session (`/tm:ticket` vs `/ticket`). Needs a release + a real agy
+  session.
+
 ## 2026-07-20 — Ticket #36: openai-compat engine (self-hosted models)
 
 - **The ticket's "sealed key never returned to the renderer" claim doesn't

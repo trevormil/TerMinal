@@ -129,12 +129,7 @@ function UpdatesPanel() {
         </Button>
       </div>
       {error && <div className="text-[11px] text-amber-400">{error}</div>}
-      <Button
-        type="button"
-        variant="secondary"
-        className="w-full justify-start"
-        onClick={copyCmd}
-      >
+      <Button type="button" variant="secondary" className="w-full justify-start" onClick={copyCmd}>
         {copied ? (
           <CircleCheck strokeWidth={2} className="shrink-0 text-[var(--gt-green)]" />
         ) : (
@@ -184,7 +179,7 @@ function TmPluginPanel() {
         ? `v${status.version ?? '?'} installed but NOT loaded — ${status.shadowedBy} takes precedence. Uninstall it (claude plugin uninstall ${status.shadowedBy}) to use the app-managed copy.`
         : !status.linked
           ? `v${status.version ?? '?'} installed — ~/.claude/skills/tm link missing`
-          : `v${status.version ?? '?'} · /tm:* skills in every repo${status.codexSkills ? ` · ${status.codexSkills} codex tm-* skills` : ''}`
+          : `v${status.version ?? '?'} · /tm:* skills in every repo${status.codexSkills ? ` · ${status.codexSkills} codex tm-* skills` : ''}${status.agySkills ? ` · ${status.agySkills} agy skills` : ''}${status.agyForeign ? ' · agy has its own plugins/tm (left alone)' : ''}`
   const stateColor =
     status && status.installed && status.linked && !status.shadowedBy
       ? 'text-[var(--gt-green)]'

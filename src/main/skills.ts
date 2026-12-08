@@ -2,15 +2,17 @@ import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs'
 import { join, basename, dirname } from 'node:path'
 import { homedir } from 'node:os'
 import { parseFrontmatter } from './frontmatter'
+import { agyConfigDir } from './plugin-install'
 import type { SkillInfo, SkillScope } from '../shared/types/app'
 export type { SkillInfo, SkillScope } from '../shared/types/app'
 import type { SkillPlatform } from '../shared/types/app'
 export type { SkillPlatform } from '../shared/types/app'
 
 // Enumerate platform-agnostic skills available to a session, across three scopes:
-//   project  — <repoRoot>/.claude/skills, .codex/skills, and .cursor/skills
-//   personal — ~/.claude/skills, ~/.codex/skills, and ~/.cursor/skills
+//   project  — <repoRoot>/.claude/skills, .codex/skills, .cursor/skills, .agents/skills (agy)
+//   personal — ~/.claude/skills, ~/.codex/skills, ~/.cursor/skills, ~/.gemini/config/skills (agy)
 //   plugin   — ~/.claude/plugins/cache/**/skills/<name>/SKILL.md (installed plugins)
+//              ~/.gemini/config/plugins/<plugin>/skills/<name>/SKILL.md (agy plugins)
 // "Ours" = project + personal; plugins are the larger external set shown on expand.
 
 // Plugin skills live at .../cache/<source>/<plugin>/<version>/skills/<name>/SKILL.md.
@@ -85,6 +87,20 @@ function scanPluginSkills(): SkillInfo[] {
   return out
 }
 
+// Antigravity plugins: <agyConfig>/plugins/<plugin>/skills/<name>/SKILL.md, no
+// version level, so the namespace is the plugin dir itself.
+function scanAgyPluginSkills(): SkillInfo[] {
+  const root = join(agyConfigDir(), 'plugins')
+  if (!existsSync(root)) return []
+  const out: SkillInfo[] = []
+  for (const plugin of readdirSync(root)) {
+    if (plugin.startsWith('.')) continue
+    for (const s of scanSkillDir(join(root, plugin, 'skills'), 'plugin', 'antigravity'))
+      out.push({ ...s, namespace: plugin })
+  }
+  return out
+}
+
 let cache: { ts: number; key: string; skills: SkillInfo[] } | null = null
 const SKILLS_CACHE_MS = 10_000
 
@@ -96,14 +112,16 @@ export function listSkills(repoRoot: string): SkillInfo[] {
         ...scanSkillDir(join(repoRoot, '.claude/skills'), 'project', 'claude'),
         ...scanSkillDir(join(repoRoot, '.codex/skills'), 'project', 'codex'),
         ...scanSkillDir(join(repoRoot, '.cursor/skills'), 'project', 'cursor'),
+        ...scanSkillDir(join(repoRoot, '.agents/skills'), 'project', 'antigravity'),
       ]
     : []
   const personal = [
     ...scanSkillDir(join(homedir(), '.claude/skills'), 'personal', 'claude'),
     ...scanSkillDir(join(homedir(), '.codex/skills'), 'personal', 'codex'),
     ...scanSkillDir(join(homedir(), '.cursor/skills'), 'personal', 'cursor'),
+    ...scanSkillDir(join(agyConfigDir(), 'skills'), 'personal', 'antigravity'),
   ]
-  const plugin = scanPluginSkills()
+  const plugin = [...scanPluginSkills(), ...scanAgyPluginSkills()]
   // Dedup by scope+namespace+name and merge platform mirrors into one row.
   const seen = new Map<string, SkillInfo>()
   for (const s of [...project, ...personal, ...plugin]) {

@@ -157,4 +157,4 @@ export type BootstrapState = 'full' | 'partial' | 'none'
 
 export type UpdateStatus = 'up-to-date' | 'behind' | 'diverged' | 'unknown'
 
-export type SkillPlatform = 'claude' | 'codex' | 'cursor'
+export type SkillPlatform = 'claude' | 'codex' | 'cursor' | 'antigravity'

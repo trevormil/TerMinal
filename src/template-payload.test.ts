@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 // What the template CONTAINS is what a new repo gets: `scaffoldProject` copies
@@ -55,7 +57,7 @@ describe('the project template ships no workflow state', () => {
 describe('template docs only link to files a bootstrapped repo will have', () => {
   const RELATIVE_LINK = /\]\((\.\/[^)]+)\)/g
 
-  for (const doc of ['CLAUDE.md', 'README.md']) {
+  for (const doc of ['CLAUDE.md', 'README.md', 'AGENTS.md']) {
     test(doc, () => {
       const body = readFileSync(join(TEMPLATE, doc), 'utf8')
       const missing: string[] = []
@@ -73,5 +75,58 @@ describe('template docs only link to files a bootstrapped repo will have', () =>
   test('the guard sees relative links at all (a guard matching nothing is not a guard)', () => {
     const found = [...'see [x](./docs/architecture.md) and [y](./nope.md)'.matchAll(RELATIVE_LINK)]
     expect(found.map((m) => m[1])).toEqual(['./docs/architecture.md', './nope.md'])
+  })
+})
+
+// Codex and Antigravity (agy) load AGENTS.md, never CLAUDE.md. Each AGENTS.md is
+// a pointer: agy expands the @[..](CLAUDE.md) include and Codex follows the
+// sentence. It must never become a second copy of the rules that can drift.
+describe('AGENTS.md points at CLAUDE.md instead of copying it (#0049)', () => {
+  const REPO = join(import.meta.dir, '..')
+  for (const [label, dir] of [
+    ['template', TEMPLATE],
+    ['TerMinal itself', REPO],
+  ] as const) {
+    test(label, () => {
+      const body = readFileSync(join(dir, 'AGENTS.md'), 'utf8')
+      expect(body).toContain('@[CLAUDE.md](CLAUDE.md)')
+      expect(body).toContain('Read CLAUDE.md first')
+      expect(body.split('\n').length).toBeLessThan(15)
+    })
+  }
+
+  // agy caps one rule file at 24,000 bytes AFTER expanding includes and
+  // truncates the rest, so the pointed-at CLAUDE.md has to fit.
+  test("the CLAUDE.md files it expands fit agy's 24 KB per-file rule cap", () => {
+    for (const dir of [TEMPLATE, REPO])
+      expect(statSync(join(dir, 'CLAUDE.md')).size).toBeLessThan(24_000 - 1_000)
+  })
+
+  describe("bootstrap.sh seeds it without clobbering a repo's own", () => {
+    const boot = (dst: string) => {
+      const home = mkdtempSync(join(tmpdir(), 'tm-boot-home-'))
+      execFileSync('bash', [join(TEMPLATE, 'bootstrap.sh'), dst], {
+        env: { PATH: process.env.PATH ?? '', HOME: home, TERMINAL_CONFIG_DIR: join(home, 'cfg') },
+        stdio: 'ignore',
+      })
+      rmSync(home, { recursive: true, force: true })
+    }
+
+    test('a repo without one gets the pointer', () => {
+      const dst = mkdtempSync(join(tmpdir(), 'tm-boot-dst-'))
+      boot(dst)
+      expect(readFileSync(join(dst, 'AGENTS.md'), 'utf8')).toBe(
+        readFileSync(join(TEMPLATE, 'AGENTS.md'), 'utf8'),
+      )
+      rmSync(dst, { recursive: true, force: true })
+    })
+
+    test('an existing AGENTS.md is left exactly as it was', () => {
+      const dst = mkdtempSync(join(tmpdir(), 'tm-boot-dst-'))
+      writeFileSync(join(dst, 'AGENTS.md'), 'my own rules\n')
+      boot(dst)
+      expect(readFileSync(join(dst, 'AGENTS.md'), 'utf8')).toBe('my own rules\n')
+      rmSync(dst, { recursive: true, force: true })
+    })
   })
 })

@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -66,5 +66,42 @@ describe('listSkills', () => {
     expect(pluginSkills).toContain('ticket')
     expect(existsSync(join(process.cwd(), '.codex', 'skills'))).toBe(false)
     expect(existsSync(join(process.cwd(), '.claude', 'skills'))).toBe(false)
+  })
+})
+
+// Antigravity (agy) loads skills from <repo>/.agents/skills, ~/.gemini/config/
+// skills, and native plugins at ~/.gemini/config/plugins/<p>/skills. The agy
+// config dir is the TERMINAL_AGY_CONFIG_DIR throwaway set by test-preload.
+describe('listSkills: antigravity', () => {
+  const skill = (dir: string, name: string) => {
+    mkdirSync(join(dir, name), { recursive: true })
+    writeFileSync(join(dir, name, 'SKILL.md'), `---\nname: ${name}\ndescription: d\n---\n`)
+  }
+
+  test('surfaces project, personal, and plugin agy skills', () => {
+    const agy = process.env.TERMINAL_AGY_CONFIG_DIR!
+    const repo = mkdtempSync(join(tmpdir(), 'terminal-skills-agy-'))
+    skill(join(repo, '.agents', 'skills'), 'agy-project-skill')
+    skill(join(agy, 'skills'), 'agy-personal-skill')
+    skill(join(agy, 'plugins', 'agy-test-plugin', 'skills'), 'agy-plugin-skill')
+    try {
+      const all = listSkills(repo)
+      expect(all.find((s) => s.name === 'agy-project-skill')).toMatchObject({
+        scope: 'project',
+        platforms: ['antigravity'],
+      })
+      expect(all.find((s) => s.name === 'agy-personal-skill')).toMatchObject({
+        scope: 'personal',
+        platforms: ['antigravity'],
+      })
+      expect(all.find((s) => s.name === 'agy-plugin-skill')).toMatchObject({
+        scope: 'plugin',
+        namespace: 'agy-test-plugin',
+        platforms: ['antigravity'],
+      })
+    } finally {
+      rmSync(join(agy, 'skills', 'agy-personal-skill'), { recursive: true, force: true })
+      rmSync(join(agy, 'plugins', 'agy-test-plugin'), { recursive: true, force: true })
+    }
   })
 })
