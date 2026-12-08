@@ -3,6 +3,28 @@
 Human-facing running log of non-obvious decisions and deviations, per
 CLAUDE.md §2. Newest first.
 
+## 2026-12-07 — #47/#48 live test against agy 1.5.25
+
+The plugin was installed with `syncAgyPlugin` into a scratch git repo's
+workspace plugins dir (`.agents/plugins/tm`). Writing to the real `~/.gemini`
+was blocked by the auto-mode classifier. Then real `agy -p` sessions were run:
+
+- **Skills:** discovered under their plain names (`ticket`, `pr-creation`,
+  `code-review`, `factory`), not `tm:`-prefixed.
+- **Branch guard:** a push to main was refused: "tool call denied by pre-tool
+  hook: BLOCKED: git push targeting main/master refspec".
+- **Unblocked commands:** `echo` ran normally. A hook that prints no decision
+  leaves agy's normal flow alone, as designed.
+- **Hook env:** hooks inherit agy's environment (`GT_TERMINAL_*` seen in a probe
+  hook), so `TERMINAL_FORCE_MAIN` and the Remote session id reach the adapter.
+- **Stop:** fires with the documented payload (`terminationReason`,
+  `conversationId`, `transcriptPath`). The adapter calls `terminal-cli
+  completion-hitl Antigravity`. No Inbox item appeared because this machine has
+  `inbox.completionHook: false`, which is the correct behaviour.
+- **Not live-tested:** the global `~/.gemini/config/plugins/tm` install by the
+  app (only `agy plugin validate` on that layout), and Remote's `"continue"`
+  path (unit tests only).
+
 ## 2026-12-07 — Ticket #49: AGENTS.md → CLAUDE.md
 
 - **A pointer file, not a symlink.** Each `AGENTS.md` (repo root + template)
