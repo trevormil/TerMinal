@@ -310,3 +310,23 @@ maintainer, not a test fix.
 `own-repo-hygiene.test.ts` fail because of an ignored, empty
 `.claude/skills/` (it holds only a `.DS_Store`). Both pass in a clean
 worktree.
+
+## 2026-12-02 — Main CI green again (fix/main-ci)
+
+Main's CI had been red since the shadcn rewrite (#344) on three counts. CI
+stopped at the first, so only the format step showed.
+
+- **Format:** 39 renderer files drifted from Prettier. Ran `bun run format`,
+  which only changes whitespace and wrapping.
+- **Lint:** six unused shadcn imports in `TicketsBrowser.tsx`, removed.
+- **Audit (1 critical, 43 high):** all in transitive or build-time packages.
+  Extended the existing `overrides` pins to patched versions on the same
+  major, and bumped the direct `vite` devDependency 7.3.6 → 7.3.8.
+  - **Tradeoff: `tar` 7 → 8.1.0, a major bump through an override.** Most of
+    the node-tar advisories are `<8.0.0`, with no 7.x fix. Only build tooling
+    uses it (`app-builder-lib`, `node-gyp`), both via `require('tar')`, and
+    tar 8 still ships a CommonJS build. Verified with a full `bun run dist`
+    (DMG built) and `scripts/ci/smoke-packaged-app.sh`. Drop the override
+    once electron-builder depends on tar 8 itself.
+- **Not done:** `bun update` within ranges also offered radix/tailwind-merge
+  minor bumps. Left them out because they don't clear any advisory.
