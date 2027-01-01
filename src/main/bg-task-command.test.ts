@@ -18,6 +18,23 @@ describe('bgTaskCommand', () => {
       '--output-format',
       'text',
     ])
+    // Never pass "pro" or human display names to agy.
+    expect(bgTaskCommand('antigravity', '/wt', 'P', 'pro', bin).args).toEqual([
+      '-p',
+      'P',
+      '--output-format',
+      'text',
+      '--model',
+      'gemini-4-neon-high',
+    ])
+    expect(bgTaskCommand('antigravity', '/wt', 'P', 'Gemini Neon (Medium)', bin).args).toEqual([
+      '-p',
+      'P',
+      '--output-format',
+      'text',
+      '--model',
+      'gemini-4-neon-medium',
+    ])
   })
 
   test('each engine keeps its own binary; only codex lands on codex', () => {

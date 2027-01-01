@@ -22,7 +22,7 @@ import {
 } from './settings'
 import { recordRunnerInvocation } from './ai-collectors'
 import { resolveModel } from './resolve-model'
-import { coerceEffort, effortArgs } from '../shared/engines'
+import { coerceEffort, effortArgs, normalizeEngineModel } from '../shared/engines'
 import { experimentEnabled } from '../shared/experiments'
 import { laneGate } from '../shared/lanes'
 // The run store moved to agent-run-store.ts (ticket 91); re-exported so the
@@ -265,7 +265,8 @@ export function buildCmd(
   effort?: string,
 ): string {
   const bin = enginePath(engine)
-  const modelFlag = model ? ` --model ${shq(model)}` : ''
+  const resolvedModel = normalizeEngineModel(engine, model)
+  const modelFlag = resolvedModel ? ` --model ${shq(resolvedModel)}` : ''
   // Registry-shaped effort args (--effort / --thinking / -c …), '' when the
   // engine has no control or the level is off-list. No shq needed: the tokens
   // are registry constants and the level is validated against the registry set
@@ -326,7 +327,8 @@ function displayCmd(
 ): string {
   if (scriptPath) return `${scriptPath} # script-first agent`
   const bin = enginePath(engine)
-  const modelFlag = model ? ` --model ${model}` : ''
+  const resolvedModel = normalizeEngineModel(engine, model)
+  const modelFlag = resolvedModel ? ` --model ${resolvedModel}` : ''
   const effortJoined = effort ? effortArgs(engine, effort).join(' ') : ''
   const effortSp = effortJoined ? ` ${effortJoined}` : ''
   if (engine === 'claude') {

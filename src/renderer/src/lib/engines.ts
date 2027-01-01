@@ -6,6 +6,7 @@ import {
   engineEffortsOf,
   engineLabelOf,
   engineSupportsEffort,
+  normalizeEngineModel,
   type ModelOption,
 } from '../../../shared/engines'
 
@@ -46,7 +47,7 @@ export const engineAllowsCustomModel = (engine: Engine): boolean =>
 
 /** Per-engine reasoning-effort levels ([] = no effort control) — drives
  *  whether pickers render an effort row at all. */
-export { engineEffortsOf, engineSupportsEffort }
+export { engineEffortsOf, engineSupportsEffort, normalizeEngineModel }
 
 export function sessionEngineLabel(engine: SessionEngine | string): string {
   return engineLabelOf(engine)

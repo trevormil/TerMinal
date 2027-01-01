@@ -2,6 +2,7 @@ import { readJsonState, updateJsonState } from './atomic-write'
 import { configPath } from './config-dir'
 import { randomUUID } from 'node:crypto'
 import type { Schedule } from '../shared/types/schedules'
+import { normalizeEngineModel } from '../shared/engines'
 export type { Schedule, ScheduleStatus } from '../shared/types/schedules'
 
 // Scheduled agent runs, backed by REAL launchd jobs (see launchd.ts). This file
@@ -46,6 +47,10 @@ function migrate(s: Record<string, unknown>, now: number): Schedule {
   }
   if (typeof out.createdAt !== 'number') out.createdAt = now
   if (typeof out.prompt !== 'string') out.prompt = ''
+  if (typeof out.model === 'string' && typeof out.engine === 'string') {
+    const normalized = normalizeEngineModel(out.engine, out.model)
+    out.model = normalized || undefined
+  }
   return out as Schedule
 }
 
@@ -87,7 +92,8 @@ export type NewSchedule = Omit<
 >
 
 export function addSchedule(s: NewSchedule, now = Date.now()): Schedule {
-  const sched: Schedule = { ...s, id: randomUUID(), createdAt: now, lastStatus: 'never' }
+  const model = s.model ? normalizeEngineModel(s.engine, s.model) || undefined : undefined
+  const sched: Schedule = { ...s, model, id: randomUUID(), createdAt: now, lastStatus: 'never' }
   mutate((list) => [...list, sched], now)
   return sched
 }
@@ -106,7 +112,11 @@ export function updateSchedule(id: string, patch: Partial<Schedule>): Schedule |
     const i = list.findIndex((s) => s.id === id)
     if (i < 0) return undefined
     const next = [...list]
-    next[i] = { ...next[i], ...patch, id } // id immutable
+    const merged = { ...next[i], ...patch, id } // id immutable
+    if (merged.model !== undefined) {
+      merged.model = normalizeEngineModel(merged.engine, merged.model) || undefined
+    }
+    next[i] = merged
     updated = next[i]
     return next
   })

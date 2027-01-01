@@ -232,14 +232,35 @@ export const ENGINES = {
     // Installer drops `agy` in ~/.local/bin, which a GUI-launched Electron
     // process's PATH can miss.
     bin: { name: 'agy', envVar: 'GT_AGY_BIN', candidates: ['~/.local/bin/agy'] },
-    // From `agy models` (agy 1.5.22, 2026-12-02), in agy's own order. The
-    // reasoning level is part of the model slug, so there is no separate
-    // effort control here; free text covers models added after this list.
+    // Explicit kebab-case model IDs accepted by `agy` / ConversationService
+    // CreateConversation. The reasoning level is part of the model slug, so
+    // there is no separate effort control here; free text covers newer slugs.
+    // Never store or pass the "pro" alias (it redirects to Helium instead of
+    // Neon) or human display names (rejected with 400 invalid_argument).
     models: [
+      { id: 'gemini-4-neon-high', label: 'Gemini 4 Neon (High)' },
+      { id: 'gemini-4-neon-xhigh', label: 'Gemini 4 Neon (XHigh)' },
+      { id: 'gemini-4-neon-medium', label: 'Gemini 4 Neon (Medium)' },
+      { id: 'gemini-4-neon-low', label: 'Gemini 4 Neon (Low)' },
       { id: 'gemini-4-hydrogen-high', label: 'Gemini 4 Hydrogen (High)' },
       { id: 'gemini-4-hydrogen-xhigh', label: 'Gemini 4 Hydrogen (XHigh)' },
       { id: 'gemini-4-hydrogen-medium', label: 'Gemini 4 Hydrogen (Medium)' },
       { id: 'gemini-4-hydrogen-low', label: 'Gemini 4 Hydrogen (Low)' },
+      { id: 'gemini-4-carbon-high', label: 'Gemini 4 Carbon (High)' },
+      { id: 'gemini-4-carbon-medium', label: 'Gemini 4 Carbon (Medium)' },
+      { id: 'gemini-4-carbon-low', label: 'Gemini 4 Carbon (Low)' },
+      { id: 'gemini-helium-high', label: 'Gemini Helium (High)' },
+      { id: 'gemini-helium-medium', label: 'Gemini Helium (Medium)' },
+      { id: 'gemini-helium-low', label: 'Gemini Helium (Low)' },
+      { id: 'gemini-helium-tiered-high', label: 'Gemini Helium Tiered (High)' },
+      { id: 'gemini-3.8-flash-tiered', label: 'Gemini 3.8 Flash Tiered' },
+      { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+      { id: 'claude-opus-5-5-high', label: 'Claude Opus 5.5 (High)' },
+      { id: 'claude-opus-5-5-medium', label: 'Claude Opus 5.5 (Medium)' },
+      { id: 'claude-opus-5-5-low', label: 'Claude Opus 5.5 (Low)' },
+      { id: 'claude-sonnet-5-5-high', label: 'Claude Sonnet 5.5 (High)' },
+      { id: 'claude-sonnet-5-5-medium', label: 'Claude Sonnet 5.5 (Medium)' },
+      { id: 'claude-sonnet-5-5-low', label: 'Claude Sonnet 5.5 (Low)' },
     ],
     allowsCustomModel: true,
     modelFlag: '--model',
@@ -379,11 +400,43 @@ export function resumeArgs(id: string, sessionId: string): string[] {
   }
 }
 
+/** Explicit Neon model ID used when an Antigravity caller supplies the
+ *  ambiguous "pro" alias (which Antigravity currently redirects to Helium
+ *  instead of Neon). */
+export const ANTIGRAVITY_PRO_MODEL = 'gemini-4-neon-high'
+
+const ANTIGRAVITY_DISPLAY_NAME_TO_ID: ReadonlyMap<string, string> = (() => {
+  const map = new Map<string, string>()
+  for (const m of ENGINES.antigravity.models) {
+    const full = m.label.toLowerCase().replace(/\s+/g, ' ').trim()
+    map.set(full, m.id)
+    // Also accept display names without the generation number (e.g. "Gemini Neon (Medium)").
+    const short = full.replace(/^gemini 4 /, 'gemini ')
+    if (short !== full) map.set(short, m.id)
+  }
+  return map
+})()
+
+/** Normalize a model identifier for an engine before storing or passing to the
+ *  CLI. For Antigravity, rewrites the ambiguous "pro" alias to an explicit
+ *  Gemini Neon kebab-case ID and maps human display names (which
+ *  CreateConversation rejects with 400 invalid_argument) to their explicit
+ *  kebab-case IDs. Other engines pass trimmed slugs through unchanged. */
+export function normalizeEngineModel(id: string | undefined, model: string | undefined): string {
+  const trimmed = (model || '').trim()
+  if (!trimmed) return ''
+  if (id !== 'antigravity') return trimmed
+  const lower = trimmed.toLowerCase().replace(/\s+/g, ' ')
+  if (lower === 'pro') return ANTIGRAVITY_PRO_MODEL
+  return ANTIGRAVITY_DISPLAY_NAME_TO_ID.get(lower) ?? trimmed
+}
+
 /** The args that select a model, or [] when the engine takes none. */
 export function modelArgs(id: string, model: string): string[] {
-  if (!model || !isEngineId(id)) return []
+  const normalized = normalizeEngineModel(id, model)
+  if (!normalized || !isEngineId(id)) return []
   const flag = ENGINES[id].modelFlag
-  return flag ? [flag, model] : []
+  return flag ? [flag, normalized] : []
 }
 
 /** The level tokens an engine's CLI accepts, ascending; [] when unsupported. */

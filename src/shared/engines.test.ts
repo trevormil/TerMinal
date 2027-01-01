@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  ANTIGRAVITY_PRO_MODEL,
   ENGINES,
   effortArgs,
   engineEffortsOf,
   engineSupportsEffort,
   coerceEffort,
+  normalizeEngineModel,
   seedArgs,
   resumeArgs,
   modelArgs,
@@ -78,14 +80,45 @@ describe('antigravity (agy)', () => {
     ])
   })
 
-  test('lists the agy model slugs, not display names, and has no effort control', () => {
-    expect(ENGINES.antigravity.models.map(({ id }) => id)).toEqual([
-      'gemini-4-hydrogen-high',
-      'gemini-4-hydrogen-xhigh',
-      'gemini-4-hydrogen-medium',
-      'gemini-4-hydrogen-low',
-    ])
+  test('lists explicit kebab-case agy model IDs (including Neon) and has no effort control', () => {
+    const ids = ENGINES.antigravity.models.map(({ id }) => id)
+    expect(ids).toContain('gemini-4-neon-low')
+    expect(ids).toContain('gemini-4-neon-medium')
+    expect(ids).toContain('gemini-4-neon-high')
+    expect(ids).toContain('gemini-4-neon-xhigh')
+    expect(ids).toContain('gemini-4-carbon-medium')
+    expect(ids).toContain('gemini-helium-high')
+    expect(ids).toContain('gemini-helium-tiered-high')
+    expect(ids).toContain('gemini-4-hydrogen-high')
+    expect(ids).toContain('gemini-3.8-flash-tiered')
+    expect(ids).toContain('gemini-3.5-flash-lite')
+    expect(ids).toContain('claude-opus-5-5-high')
+    expect(ids).toContain('claude-sonnet-5-5-medium')
+    // Never ship the ambiguous "pro" alias or display names as IDs.
+    expect(ids).not.toContain('pro')
+    for (const id of ids) expect(id).not.toMatch(/\s/)
     expect(engineSupportsEffort('antigravity')).toBe(false)
     expect(ENGINES.antigravity.bin.candidates).toContain('~/.local/bin/agy')
+  })
+
+  test('normalizes the "pro" alias and human display names to explicit kebab-case IDs', () => {
+    expect(normalizeEngineModel('antigravity', 'pro')).toBe(ANTIGRAVITY_PRO_MODEL)
+    expect(normalizeEngineModel('antigravity', 'PRO')).toBe(ANTIGRAVITY_PRO_MODEL)
+    expect(normalizeEngineModel('antigravity', 'Gemini Neon (Medium)')).toBe('gemini-4-neon-medium')
+    expect(normalizeEngineModel('antigravity', 'Gemini 4 Neon (XHigh)')).toBe('gemini-4-neon-xhigh')
+    expect(normalizeEngineModel('antigravity', 'Gemini Hydrogen (High)')).toBe(
+      'gemini-4-hydrogen-high',
+    )
+    expect(normalizeEngineModel('antigravity', 'Claude Opus 5.5 (High)')).toBe(
+      'claude-opus-5-5-high',
+    )
+    expect(normalizeEngineModel('antigravity', 'gemini-4-neon-low')).toBe('gemini-4-neon-low')
+    expect(modelArgs('antigravity', 'pro')).toEqual(['--model', ANTIGRAVITY_PRO_MODEL])
+    expect(modelArgs('antigravity', 'Gemini Neon (Medium)')).toEqual([
+      '--model',
+      'gemini-4-neon-medium',
+    ])
+    // Non-antigravity engines pass slugs through untouched.
+    expect(normalizeEngineModel('claude', 'pro')).toBe('pro')
   })
 })
