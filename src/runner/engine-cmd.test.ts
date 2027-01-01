@@ -49,7 +49,7 @@ describe('buildCommand', () => {
     expect(buildCommand(sched({ engine: 'antigravity' }), wt, null)).toStartWith('agy -p ')
   })
 
-  test('antigravity: plain-text print mode with the schedule model', () => {
+  test('antigravity: plain-text print mode with explicit model IDs (rewrites "pro" and display names)', () => {
     sandbox()
     const cmd = buildCommand(
       sched({ engine: 'antigravity', model: 'gemini-4-hydrogen-low' }),
@@ -57,6 +57,12 @@ describe('buildCommand', () => {
       null,
     )
     expect(cmd).toBe("agy -p 'do the thing' --output-format text --model 'gemini-4-hydrogen-low'")
+    expect(buildCommand(sched({ engine: 'antigravity', model: 'pro' }), '/wt', null)).toBe(
+      "agy -p 'do the thing' --output-format text --model 'gemini-4-neon-high'",
+    )
+    expect(
+      buildCommand(sched({ engine: 'antigravity', model: 'Gemini Neon (Medium)' }), '/wt', null),
+    ).toBe("agy -p 'do the thing' --output-format text --model 'gemini-4-neon-medium'")
   })
 
   test('openai-compat refuses to run without a base URL instead of silently hitting OpenRouter', () => {
@@ -136,6 +142,20 @@ describe('buildChildEnv', () => {
     const env = buildChildEnv({ ...base, sched: sched() })
     expect('TERMINAL_MODEL' in env).toBe(false)
     expect('TERMINAL_EFFORT' in env).toBe(false)
+  })
+
+  test('TERMINAL_MODEL normalizes antigravity "pro" and display names', () => {
+    sandbox()
+    expect(
+      buildChildEnv({ ...base, sched: sched({ engine: 'antigravity', model: 'pro' }) })
+        .TERMINAL_MODEL,
+    ).toBe('gemini-4-neon-high')
+    expect(
+      buildChildEnv({
+        ...base,
+        sched: sched({ engine: 'antigravity', model: 'Gemini Neon (Medium)' }),
+      }).TERMINAL_MODEL,
+    ).toBe('gemini-4-neon-medium')
   })
 
   test('the config bin dir is PREPENDED to PATH so terminal-cli resolves', () => {

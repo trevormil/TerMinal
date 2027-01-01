@@ -1,7 +1,7 @@
 // The engine command for one background task. Pure (no electron, no settings)
 // so each engine's spelling is testable; bg-tasks.ts passes enginePath in.
 // The tail is codex: an engine without its own branch here runs codex.
-import type { EngineId } from '../shared/engines'
+import { normalizeEngineModel, type EngineId } from '../shared/engines'
 
 export type BgCommand = { bin: string; args: string[] }
 
@@ -9,9 +9,10 @@ export function bgTaskCommand(
   engine: EngineId,
   worktree: string,
   prompt: string,
-  model: string | undefined,
+  rawModel: string | undefined,
   binFor: (engine: EngineId) => string,
 ): BgCommand {
+  const model = normalizeEngineModel(engine, rawModel) || undefined
   return engine === 'claude'
     ? {
         bin: binFor('claude'),

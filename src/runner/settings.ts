@@ -2,6 +2,7 @@
 // mirrors for it). This process cannot decrypt anything Electron's safeStorage
 // sealed, so a sealed value is treated as absent rather than as a token.
 import type { Schedule } from '../shared/types/schedules'
+import { normalizeEngineModel } from '../shared/engines'
 import { readJson, SETTINGS_FILE, TG_SIDECAR } from './config'
 
 type EngineSettings = { defaultModel?: string; defaultEffort?: string; baseUrl?: string }
@@ -41,7 +42,7 @@ export function tgCreds(): TelegramCreds | null {
 // user's "always use sonnet" preference when the schedule itself has no
 // explicit override.
 export function engineDefaultModel(engine: string): string {
-  return (settings()?.engines?.[engine]?.defaultModel || '').trim()
+  return normalizeEngineModel(engine, settings()?.engines?.[engine]?.defaultModel)
 }
 
 // Per-engine reasoning-effort support — mirrors src/shared/engines.ts (keep in

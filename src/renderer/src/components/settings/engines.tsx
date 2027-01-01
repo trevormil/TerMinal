@@ -6,6 +6,7 @@ import {
   engineAllowsCustomModel,
   engineEffortsOf,
   engineLabel,
+  normalizeEngineModel,
 } from '../../lib/engines'
 import { EditDetails, Readiness, SecretInput, Section, tilde } from './shared'
 import type { SettingsCtx, SettingsSectionSpec } from './shared'
@@ -69,19 +70,34 @@ function Component({ ctx }: { ctx: SettingsCtx }) {
           <label className="flex items-center gap-2 text-[10.5px] text-zinc-500">
             Default model
             {engineAllowsCustomModel(e) ? (
-              // hermes/openrouter take any provider/model slug — free-text, like
-              // the per-run EngineModelPicker, instead of a closed menu.
-              <Input
-                key={`${profile}-${e}-model-${defModel}`}
-                defaultValue={defModel}
-                onBlur={(ev) =>
-                  ev.target.value.trim() !== defModel &&
-                  saveDaemon({ engines: { [e]: { defaultModel: ev.target.value.trim() } } })
-                }
-                placeholder="(engine default) — any slug"
-                spellCheck={false}
-                className="w-52 font-mono text-[11px]"
-              />
+              // Engines that accept custom slugs (openrouter, antigravity, etc.)
+              // keep a free-text input backed by a datalist of explicit IDs when
+              // the engine has a known catalog, and normalize aliases/display
+              // names on blur.
+              <>
+                <Input
+                  key={`${profile}-${e}-model-${defModel}`}
+                  list={ENGINE_MODELS[e].length > 0 ? `gt-engine-models-${e}` : undefined}
+                  defaultValue={defModel}
+                  onBlur={(ev) => {
+                    const next = normalizeEngineModel(e, ev.target.value.trim())
+                    if (ev.target.value !== next) ev.target.value = next
+                    if (next !== defModel) saveDaemon({ engines: { [e]: { defaultModel: next } } })
+                  }}
+                  placeholder="(engine default) — any slug"
+                  spellCheck={false}
+                  className="w-52 font-mono text-[11px]"
+                />
+                {ENGINE_MODELS[e].length > 0 && (
+                  <datalist id={`gt-engine-models-${e}`}>
+                    {ENGINE_MODELS[e].map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </datalist>
+                )}
+              </>
             ) : (
               <select
                 value={defModel}
