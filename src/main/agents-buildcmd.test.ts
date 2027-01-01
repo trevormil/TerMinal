@@ -30,6 +30,8 @@ console.log(JSON.stringify({
   cursorEffort: buildCmd('cursor', '/wt', 'do it', 'gpt-5', undefined, 'high'),
   claudeBogusEffort: buildCmd('claude', '/wt', 'do it', 'opus', undefined, 'bogus'),
   agy: buildCmd('antigravity', '/wt', 'do it', 'gemini-4-hydrogen-high'),
+  agyPro: buildCmd('antigravity', '/wt', 'do it', 'pro'),
+  agyDisplayName: buildCmd('antigravity', '/wt', 'do it', 'Gemini Neon (Medium)'),
   agyNoModel: buildCmd('antigravity', '/wt', 'do it'),
   agyEffort: buildCmd('antigravity', '/wt', 'do it', undefined, undefined, 'high'),
 }));`,
@@ -123,5 +125,10 @@ describe('buildCmd — antigravity (agy)', () => {
   test('no model → no --model flag; no effort control (the level is in the slug)', () => {
     expect(cmds.agyNoModel).not.toContain('--model')
     expect(cmds.agyEffort).not.toContain('effort')
+  })
+
+  test('rewrites "pro" alias and human display names to explicit kebab-case IDs', () => {
+    expect(cmds.agyPro).toContain("--model 'gemini-4-neon-high'")
+    expect(cmds.agyDisplayName).toContain("--model 'gemini-4-neon-medium'")
   })
 })

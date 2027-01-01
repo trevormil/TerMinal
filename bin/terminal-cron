@@ -617,6 +617,217 @@ import { spawn } from "child_process";
 import { existsSync } from "fs";
 import { randomUUID as randomUUID3 } from "crypto";
 
+// src/shared/engines.ts
+var ENGINES = {
+  claude: {
+    id: "claude",
+    label: "Claude",
+    vendor: "Anthropic Claude",
+    bin: { name: "claude", envVar: "GT_CLAUDE_BIN" },
+    models: [
+      { id: "haiku", label: "haiku" },
+      { id: "sonnet", label: "sonnet" },
+      { id: "opus", label: "opus (Opus 5)" },
+      { id: "claude-opus-5", label: "claude-opus-5 (pinned)" },
+      { id: "fable", label: "fable" }
+    ],
+    allowsCustomModel: false,
+    modelFlag: "--model",
+    seed: "positional",
+    resume: "flag:--resume",
+    effort: { style: "flag:--effort", levels: ["low", "medium", "high", "xhigh", "max"] },
+    baseArgs: ["--permission-mode", "auto"],
+    caps: { resumable: true, remote: true, orAgentHarness: false }
+  },
+  codex: {
+    id: "codex",
+    label: "Codex",
+    vendor: "OpenAI Codex",
+    bin: { name: "codex" },
+    models: [
+      { id: "gpt-5.6-sol", label: "gpt-5.6 Sol" },
+      { id: "gpt-5.6-terra", label: "gpt-5.6 Terra" },
+      { id: "gpt-5.6-luna", label: "gpt-5.6 Luna" },
+      { id: "gpt-5-codex", label: "gpt-5-codex" },
+      { id: "gpt-5", label: "gpt-5" }
+    ],
+    allowsCustomModel: true,
+    modelFlag: "--model",
+    seed: "positional",
+    resume: "sub:resume",
+    effort: { style: "codex-config", levels: ["minimal", "low", "medium", "high", "xhigh"] },
+    baseArgs: ["-s", "danger-full-access", "-a", "never"],
+    caps: { resumable: true, remote: true, orAgentHarness: false }
+  },
+  cursor: {
+    id: "cursor",
+    label: "Cursor",
+    vendor: "Cursor Agent",
+    bin: { name: "cursor-agent", envVar: "GT_CURSOR_BIN" },
+    models: [
+      { id: "sonnet-4", label: "sonnet-4" },
+      { id: "gpt-5", label: "gpt-5" }
+    ],
+    allowsCustomModel: false,
+    modelFlag: "--model",
+    seed: "positional",
+    resume: "flag:--resume",
+    effort: null,
+    baseArgs: [],
+    caps: { resumable: true, remote: true, orAgentHarness: false }
+  },
+  opencode: {
+    id: "opencode",
+    label: "Opencode",
+    vendor: "Opencode \xB7 any provider",
+    bin: { name: "opencode", candidates: ["~/.opencode/bin/opencode"] },
+    models: [],
+    allowsCustomModel: true,
+    modelFlag: "-m",
+    seed: "flag:--prompt",
+    resume: "flag:-s",
+    effort: { style: "flag:--variant", levels: ["minimal", "low", "medium", "high", "max"] },
+    baseArgs: [],
+    caps: { resumable: true, remote: true, orAgentHarness: false }
+  },
+  pi: {
+    id: "pi",
+    label: "Pi",
+    vendor: "Pi \xB7 minimal terminal harness",
+    bin: {
+      name: "pi",
+      envVar: "GT_PI_BIN",
+      candidates: ["~/.local/bin/pi", "/opt/homebrew/bin/pi"]
+    },
+    models: [
+      { id: "anthropic/claude-opus-5", label: "claude-opus-5" },
+      { id: "anthropic/claude-sonnet-5", label: "claude-sonnet-5" },
+      { id: "anthropic/claude-haiku-4-5", label: "claude-haiku-4-5" }
+    ],
+    allowsCustomModel: true,
+    modelFlag: "--model",
+    seed: "positional",
+    resume: "flag:--session",
+    effort: {
+      style: "flag:--thinking",
+      levels: ["off", "minimal", "low", "medium", "high", "xhigh", "max"]
+    },
+    baseArgs: ["-a"],
+    caps: { resumable: true, remote: true, orAgentHarness: false }
+  },
+  hermes: {
+    id: "hermes",
+    label: "Hermes",
+    vendor: "Nous Hermes",
+    bin: { name: "hermes" },
+    models: [],
+    allowsCustomModel: true,
+    modelFlag: "-m",
+    seed: "flag:-z",
+    resume: "flag:--resume",
+    effort: null,
+    baseArgs: ["--tui"],
+    caps: { resumable: true, remote: false, orAgentHarness: false }
+  },
+  antigravity: {
+    id: "antigravity",
+    label: "Antigravity",
+    vendor: "Google Antigravity CLI",
+    bin: { name: "agy", envVar: "GT_AGY_BIN", candidates: ["~/.local/bin/agy"] },
+    models: [
+      { id: "gemini-4-neon-high", label: "Gemini 4 Neon (High)" },
+      { id: "gemini-4-neon-xhigh", label: "Gemini 4 Neon (XHigh)" },
+      { id: "gemini-4-neon-medium", label: "Gemini 4 Neon (Medium)" },
+      { id: "gemini-4-neon-low", label: "Gemini 4 Neon (Low)" },
+      { id: "gemini-4-hydrogen-high", label: "Gemini 4 Hydrogen (High)" },
+      { id: "gemini-4-hydrogen-xhigh", label: "Gemini 4 Hydrogen (XHigh)" },
+      { id: "gemini-4-hydrogen-medium", label: "Gemini 4 Hydrogen (Medium)" },
+      { id: "gemini-4-hydrogen-low", label: "Gemini 4 Hydrogen (Low)" },
+      { id: "gemini-4-carbon-high", label: "Gemini 4 Carbon (High)" },
+      { id: "gemini-4-carbon-medium", label: "Gemini 4 Carbon (Medium)" },
+      { id: "gemini-4-carbon-low", label: "Gemini 4 Carbon (Low)" },
+      { id: "gemini-helium-high", label: "Gemini Helium (High)" },
+      { id: "gemini-helium-medium", label: "Gemini Helium (Medium)" },
+      { id: "gemini-helium-low", label: "Gemini Helium (Low)" },
+      { id: "gemini-helium-tiered-high", label: "Gemini Helium Tiered (High)" },
+      { id: "gemini-3.8-flash-tiered", label: "Gemini 3.8 Flash Tiered" },
+      { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash Lite" },
+      { id: "claude-opus-5-5-high", label: "Claude Opus 5.5 (High)" },
+      { id: "claude-opus-5-5-medium", label: "Claude Opus 5.5 (Medium)" },
+      { id: "claude-opus-5-5-low", label: "Claude Opus 5.5 (Low)" },
+      { id: "claude-sonnet-5-5-high", label: "Claude Sonnet 5.5 (High)" },
+      { id: "claude-sonnet-5-5-medium", label: "Claude Sonnet 5.5 (Medium)" },
+      { id: "claude-sonnet-5-5-low", label: "Claude Sonnet 5.5 (Low)" }
+    ],
+    allowsCustomModel: true,
+    modelFlag: "--model",
+    seed: "flag:-i",
+    resume: "flag:--conversation",
+    effort: null,
+    baseArgs: [],
+    caps: { resumable: false, remote: false, orAgentHarness: false }
+  },
+  openrouter: {
+    id: "openrouter",
+    label: "OpenRouter",
+    vendor: "OpenRouter \xB7 Codex or Hermes harness",
+    bin: {
+      name: "or-agent",
+      candidates: ["~/.config/TerMinal/bin/or-agent", "~/.claude/bin/or-agent"]
+    },
+    models: [],
+    allowsCustomModel: true,
+    modelFlag: "-m",
+    seed: "positional",
+    resume: "none",
+    effort: { style: "flag:--effort", levels: ["minimal", "low", "medium", "high", "xhigh"] },
+    baseArgs: [],
+    caps: { resumable: false, remote: false, orAgentHarness: true }
+  },
+  "openai-compat": {
+    id: "openai-compat",
+    label: "Self-hosted",
+    vendor: "Self-hosted \xB7 OpenAI-compatible endpoint \xB7 Codex harness",
+    bin: {
+      name: "or-agent",
+      candidates: ["~/.config/TerMinal/bin/or-agent", "~/.claude/bin/or-agent"]
+    },
+    models: [],
+    allowsCustomModel: true,
+    modelFlag: "-m",
+    seed: "positional",
+    resume: "none",
+    effort: { style: "flag:--effort", levels: ["minimal", "low", "medium", "high", "xhigh"] },
+    baseArgs: [],
+    caps: { resumable: false, remote: false, orAgentHarness: true }
+  }
+};
+var ENGINE_IDS = Object.keys(ENGINES);
+var SESSION_ENGINE_IDS = [...ENGINE_IDS, "local"];
+var ANTIGRAVITY_PRO_MODEL = "gemini-4-neon-high";
+var ANTIGRAVITY_DISPLAY_NAME_TO_ID = (() => {
+  const map = new Map;
+  for (const m of ENGINES.antigravity.models) {
+    const full = m.label.toLowerCase().replace(/\s+/g, " ").trim();
+    map.set(full, m.id);
+    const short = full.replace(/^gemini 4 /, "gemini ");
+    if (short !== full)
+      map.set(short, m.id);
+  }
+  return map;
+})();
+function normalizeEngineModel(id, model) {
+  const trimmed = (model || "").trim();
+  if (!trimmed)
+    return "";
+  if (id !== "antigravity")
+    return trimmed;
+  const lower = trimmed.toLowerCase().replace(/\s+/g, " ");
+  if (lower === "pro")
+    return ANTIGRAVITY_PRO_MODEL;
+  return ANTIGRAVITY_DISPLAY_NAME_TO_ID.get(lower) ?? trimmed;
+}
+
 // src/runner/settings.ts
 function settings() {
   return readJson(SETTINGS_FILE());
@@ -632,7 +843,7 @@ function tgCreds() {
   return pick(sc) ?? pick(st);
 }
 function engineDefaultModel(engine) {
-  return (settings()?.engines?.[engine]?.defaultModel || "").trim();
+  return normalizeEngineModel(engine, settings()?.engines?.[engine]?.defaultModel);
 }
 var ENGINE_EFFORTS = {
   claude: ["low", "medium", "high", "xhigh", "max"],
@@ -1228,8 +1439,9 @@ function resolveScriptPath(repo, agentId) {
   return existsSync5(perRepoScript) ? perRepoScript : existsSync5(globalScript) ? globalScript : null;
 }
 function buildCommand(sched, worktree, scriptPath) {
-  const modelFlag = sched.model ? ` --model ${shq(sched.model)}` : "";
-  const hermesModel = sched.model ? ` -m ${shq(sched.model)}` : "";
+  const model = normalizeEngineModel(sched.engine, sched.model);
+  const modelFlag = model ? ` --model ${shq(model)}` : "";
+  const hermesModel = model ? ` -m ${shq(model)}` : "";
   const hermesUsage = join8(worktree, ".terminal-hermes-usage.json");
   const effFlag = effortFlag(sched);
   return scriptPath ? shq(scriptPath) : sched.engine === "claude" ? `claude -p ${shq(sched.prompt)} --permission-mode auto${modelFlag}${effFlag}` : sched.engine === "cursor" ? `cursor-agent -p --force --trust --output-format text --workspace ${shq(worktree)}${modelFlag} ${shq(sched.prompt)}` : sched.engine === "openrouter" ? `or-agent --dir ${shq(worktree)}${modelFlag}${effFlag} ${shq(`${OR_PREAMBLE}
@@ -1257,7 +1469,9 @@ function buildChildEnv({
     TERMINAL_BRANCH: branch,
     TERMINAL_WORKTREE: worktree,
     TERMINAL_ENGINE: sched.engine,
-    ...sched.model || engineDefaultModel(sched.engine) ? { TERMINAL_MODEL: sched.model || engineDefaultModel(sched.engine) } : {},
+    ...normalizeEngineModel(sched.engine, sched.model || engineDefaultModel(sched.engine)) ? {
+      TERMINAL_MODEL: normalizeEngineModel(sched.engine, sched.model || engineDefaultModel(sched.engine))
+    } : {},
     ...resolveEffort(sched) ? { TERMINAL_EFFORT: resolveEffort(sched) } : {},
     ...sched.engine === "openai-compat" ? {
       ...openAICompatBaseUrl() ? { OPENAI_BASE_URL: openAICompatBaseUrl() } : {},

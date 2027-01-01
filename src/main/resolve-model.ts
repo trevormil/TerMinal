@@ -1,4 +1,5 @@
 import type { AgentModelPolicy } from './agents'
+import { normalizeEngineModel } from '../shared/engines'
 import type { ModelTier } from '../shared/types/agents'
 export type { ModelTier } from '../shared/types/agents'
 
@@ -69,10 +70,11 @@ export function resolveModel(input: ResolveModelInput): string {
   const policyModel = (policy?.[slot] || '').trim()
   const override = (input.override || '').trim()
   const overrideAllowed = policy?.allowOverride !== false
-  if (override && (overrideAllowed || !policyModel)) return override
-  if (policyModel) return policyModel
+  if (override && (overrideAllowed || !policyModel))
+    return normalizeEngineModel(input.engine, override)
+  if (policyModel) return normalizeEngineModel(input.engine, policyModel)
   // The agent's plain model is written for the same engine as its policy, so
   // it is dropped on a cross-engine run too (e.g. 'opus' must not reach agy).
   const agentModel = crossEngine ? '' : (input.model || '').trim()
-  return agentModel || (input.engineDefault || '').trim() || ''
+  return normalizeEngineModel(input.engine, agentModel || (input.engineDefault || '').trim())
 }

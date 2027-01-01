@@ -4,6 +4,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Schedule } from '../shared/types/schedules'
+import { normalizeEngineModel } from '../shared/engines'
 import { CFG, TERMINAL_BIN_DIR } from './config'
 import { shq } from './git'
 import { repoStateEnv } from './repo-state'
@@ -40,8 +41,9 @@ export function resolveScriptPath(repo: string, agentId: string): string | null 
 export function buildCommand(sched: Schedule, worktree: string, scriptPath: string | null): string {
   // Optional per-schedule model alias. Lets a lightweight schedule avoid burning the
   // biggest model on every run.
-  const modelFlag = sched.model ? ` --model ${shq(sched.model)}` : ''
-  const hermesModel = sched.model ? ` -m ${shq(sched.model)}` : ''
+  const model = normalizeEngineModel(sched.engine, sched.model)
+  const modelFlag = model ? ` --model ${shq(model)}` : ''
+  const hermesModel = model ? ` -m ${shq(model)}` : ''
   const hermesUsage = join(worktree, '.terminal-hermes-usage.json')
   const effFlag = effortFlag(sched)
   return scriptPath
@@ -96,8 +98,13 @@ export function buildChildEnv({
     TERMINAL_BRANCH: branch,
     TERMINAL_WORKTREE: worktree,
     TERMINAL_ENGINE: sched.engine,
-    ...(sched.model || engineDefaultModel(sched.engine)
-      ? { TERMINAL_MODEL: sched.model || engineDefaultModel(sched.engine) }
+    ...(normalizeEngineModel(sched.engine, sched.model || engineDefaultModel(sched.engine))
+      ? {
+          TERMINAL_MODEL: normalizeEngineModel(
+            sched.engine,
+            sched.model || engineDefaultModel(sched.engine),
+          ),
+        }
       : {}),
     ...(resolveEffort(sched) ? { TERMINAL_EFFORT: resolveEffort(sched) } : {}),
     ...(sched.engine === 'openai-compat'

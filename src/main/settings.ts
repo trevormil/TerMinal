@@ -12,7 +12,7 @@ import {
   type NotifyCategory,
   type NotifyMatrix,
 } from '../shared/notifications'
-import { ENGINE_IDS, engineOf, type EngineId } from '../shared/engines'
+import { ENGINE_IDS, engineOf, normalizeEngineModel, type EngineId } from '../shared/engines'
 import { normalizeDestination, type InboxDestination } from '../shared/slack'
 import { normalizeExperiments } from '../shared/experiments'
 import { expandSecretPaths } from './secret-paths'
@@ -886,7 +886,7 @@ export function enginePath(engine: EngineId): string {
 /** Per-engine model fallback. Returns '' when no fallback is set, in which
  *  case callers should let the engine pick its own default. */
 export function engineDefaultModel(engine: EngineId): string {
-  return readSettings().engines[engine]?.defaultModel || ''
+  return normalizeEngineModel(engine, readSettings().engines[engine]?.defaultModel)
 }
 
 /** The OpenRouter key for or-agent/or-exec runs: the sealed Setting first, then
@@ -908,9 +908,11 @@ export function openAICompatBaseUrl(): string {
 }
 
 export function resolveEngineModel(engine: EngineId, model?: string, daemon?: DaemonCfg): string {
-  const explicit = model?.trim()
+  const explicit = normalizeEngineModel(engine, model)
   if (explicit) return explicit
-  return daemon ? daemon.engines[engine]?.defaultModel || '' : engineDefaultModel(engine)
+  return daemon
+    ? normalizeEngineModel(engine, daemon.engines[engine]?.defaultModel)
+    : engineDefaultModel(engine)
 }
 
 /** Per-engine reasoning-effort fallback ('' = let the engine pick). Stored raw;

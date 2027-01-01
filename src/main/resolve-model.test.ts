@@ -37,4 +37,30 @@ describe('model tier validation', () => {
     expect(resolveModel({ policy, tier: 'top' })).toBe('opus')
     expect(resolveModel({ policy, tier: undefined })).toBe('sonnet')
   })
+
+  test('antigravity runs never emit the "pro" alias or display names from policy, override, or defaults', () => {
+    const policy = {
+      default: 'pro',
+      deep: 'Gemini Neon (XHigh)',
+      cheap: 'gemini-3.5-flash-lite',
+    }
+    expect(
+      resolveModel({ engine: 'antigravity', policyEngine: 'antigravity', policy, tier: 'auto' }),
+    ).toBe('gemini-4-neon-high')
+    expect(
+      resolveModel({ engine: 'antigravity', policyEngine: 'antigravity', policy, tier: 'top' }),
+    ).toBe('gemini-4-neon-xhigh')
+    expect(
+      resolveModel({
+        engine: 'antigravity',
+        policyEngine: 'antigravity',
+        policy,
+        tier: 'cheap-raw',
+      }),
+    ).toBe('gemini-3.5-flash-lite')
+    expect(resolveModel({ engine: 'antigravity', override: 'Gemini Neon (Medium)' })).toBe(
+      'gemini-4-neon-medium',
+    )
+    expect(resolveModel({ engine: 'antigravity', engineDefault: 'pro' })).toBe('gemini-4-neon-high')
+  })
 })
