@@ -109,7 +109,9 @@ describe('antigravity (agy)', () => {
     expect(normalizeEngineModel('antigravity', 'Gemini Hydrogen (High)')).toBe(
       'gemini-4-hydrogen-high',
     )
-    expect(normalizeEngineModel('antigravity', 'Claude Opus 5.5 (High)')).toBe('claude-opus-5-5-high')
+    expect(normalizeEngineModel('antigravity', 'Claude Opus 5.5 (High)')).toBe(
+      'claude-opus-5-5-high',
+    )
     expect(normalizeEngineModel('antigravity', 'gemini-4-neon-low')).toBe('gemini-4-neon-low')
     expect(modelArgs('antigravity', 'pro')).toEqual(['--model', ANTIGRAVITY_PRO_MODEL])
     expect(modelArgs('antigravity', 'Gemini Neon (Medium)')).toEqual([
